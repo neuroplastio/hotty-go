@@ -41,6 +41,26 @@ with the whole transform since the start in `Event.Gesture`, and
 keys or controls to zoom and pan there too. Style for touch with
 `@media (pointer: coarse)`; no capability says it.
 
+A map with `data-on="drag gesture wheel"` and `touch-action: none` pans
+and zooms like this:
+
+```go
+switch ev.Kind {
+case hotty.EventWheel:
+	w := ev.Wheel
+	if !w.Precise || ev.Mods&hotty.ModCtrl != 0 { // notches, or a browser's pinch
+		m.ZoomAt(w.Col, w.Row, math.Pow(1.0015, -w.DY))
+	} else { // a touchpad's two fingers; the sensitivity is the app's
+		m.PanBy(w.DX*m.Sensitivity, w.DY*m.Sensitivity)
+	}
+case hotty.EventGestureStart:
+	m.start = m.view // each gesture carries the whole transform since its start
+case hotty.EventGesture, hotty.EventGestureEnd:
+	g := ev.Gesture
+	m.view = m.start.ScaledAbout(g.Scale, g.Col, g.Row)
+}
+```
+
 `hottytest` speaks both versions. It applies focus fixup after document
 changes and can play clicks, context menus and drags, a finger's drag
 each (`TouchDragStart`), gestures, the wheel and the kind of pointer
