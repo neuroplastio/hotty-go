@@ -108,7 +108,7 @@ func TestWellFormed(t *testing.T) {
 // What this package writes is a body a host may send: empty or full, no
 // field is nil.
 func TestEncodedBodiesWellFormed(t *testing.T) {
-	href, yes, one, v := "#a", true, 1, "x"
+	href, yes, one, v, scale := "#a", true, 1, "x", 1.5
 	area := &Area{Col: -1, Row: 2, W: 3, H: 4}
 	for _, v := range []interface {
 		EncodeMsg(*msgp.Writer) error
@@ -121,7 +121,13 @@ func TestEncodedBodiesWellFormed(t *testing.T) {
 		&pressDetail{}, &pressDetail{Area: area, Mods: ModAlt},
 		&changeDetail{}, &changeDetail{Checked: &yes, Value: "on"},
 		&inputDetail{}, &fitDetail{R: 3},
-		&dragDetail{}, &dragDetail{C: 1, R: 2, Mods: ModSuper, X: &one, Y: &one},
+		&dragDetail{}, &dragDetail{C: 1, R: 2, Mods: ModSuper, X: &one, Y: &one, Finger: &one},
+		&dragStartDetail{}, &dragStartDetail{C: 1, R: 2, Pointer: PointerTouch, Finger: &one, Button: 1},
+		&dragEndDetail{}, &dragEndDetail{C: 1, R: 2, Finger: &one, Cut: true},
+		&gestureStartDetail{}, &gestureStartDetail{C: &one, R: &one, X: &one, Fingers: 2, Mods: ModCtrl, Pointer: PointerTouch},
+		&gestureDetail{}, &gestureDetail{Scale: &scale, Angle: &scale, C: &one, R: &one, Y: &one, Fingers: 3},
+		&wheelDetail{}, &wheelDetail{DX: 1.5, DY: -2, C: &one, R: &one, X: &one, Mods: ModCtrl, Pointer: PointerMouse, Precise: true},
+		&pointerDetail{}, &pointerDetail{Pointer: PointerPen},
 		&hoverDetail{}, &hoverDetail{C: &one, R: &one}, &hoverDetail{Out: true},
 		&submitDetail{}, &submitDetail{Fields: []FormField{{"name", "Ada"}, {"name", ""}}},
 		&Size{}, &Size{W: 720, H: 36},

@@ -29,13 +29,43 @@ const (
 	// Target are empty.
 	EventCommand = "command" // an edit command the program takes, by its key or a menu, or a pick from its own menu (SPEC §10.6, §10.7)
 	EventCaps    = "caps"    // a capability changed (SPEC §4)
+	EventPointer = "pointer" // the user pressed, touched or scrolled with another kind of pointer than the program last heard of, or for the first time (SPEC §9)
 
 	// A drag (SPEC §9.1), on an element with data-on~=drag. In the host's
 	// events (Drags), EventDrag stands for all three.
 	EventDragStart = "dragstart" // a drag began on the element
 	EventDrag      = "drag"      // the element under the pointer changed
 	EventDragEnd   = "dragend"   // the button released, or the drag cut short
+
+	// A gesture (SPEC §9.8), on an element with data-on~=gesture: two
+	// fingers or more, or a touchpad's pinch.
+	EventGestureStart = "gesturestart" // a second finger touched and one passed the slop, or a touchpad's pinch began
+	EventGesture      = "gesture"      // the transform changed, at most once a frame
+	EventGestureEnd   = "gestureend"   // fewer than two fingers are left, the pinch ended, or the gesture was cut short
+
+	// EventWheel is a wheel or a touchpad's scroll over an element with
+	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
+	EventWheel = "wheel"
 )
+
+// The kinds of pointer, as Pointer Events name them (SPEC §9), in
+// Event.Pointer. A touchpad is PointerMouse. A program takes a kind it does
+// not know, a later version's, as PointerMouse: PointerKind.
+const (
+	PointerMouse = "mouse"
+	PointerPen   = "pen"
+	PointerTouch = "touch"
+)
+
+// PointerKind is the kind of pointer a program takes pointer as (SPEC §9):
+// PointerPen or PointerTouch as they are, and PointerMouse for every other,
+// none and a kind this package does not know included.
+func PointerKind(pointer string) string {
+	if pointer == PointerPen || pointer == PointerTouch {
+		return pointer
+	}
+	return PointerMouse
+}
 
 // Pointer buttons in DOM numbering (SPEC §9).
 const (
@@ -80,25 +110,48 @@ type Event struct {
 	// and its value: two fields of one name are two pairs.
 	Fields []FormField
 	// Mods are the modifier keys held (ModShift, …), as bits: in a click,
-	// a press, a contextmenu, an auxclick and a drag's events.
+	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart
+	// and a wheel.
 	Mods int
+	// Pointer is the kind of pointer that made the event (SPEC §9), as it
+	// came, a later kind included (PointerKind says how to take it): in a click, a
+	// press, a contextmenu, a dragstart, a gesturestart, a wheel and a
+	// pointer. Empty from the keyboard, on a drag's drag and dragend and a
+	// gesture's gesture and gestureend, which belong to their start, and in
+	// a 0.9 session.
+	Pointer string
+	// Finger is a touch's drag's finger, in its dragstart, drag and
+	// dragend: the lowest number no finger down held when it touched, so 0
+	// for the first (SPEC §9.1). Nil for a mouse's or a pen's drag. A
+	// program pairs a drag's events by Surface and Finger.
+	Finger *int
+	// Cut is true on a dragend that something other than the release or
+	// the lift ended: a gesture, a hide, a new document, a lost pointer
+	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
+	Cut bool
 	// Link is a link's in a click or auxclick.
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
 	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
+	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
+	// §9.8); nil when the detail has no c or r.
+	Gesture *Gesture
+	// Wheel is a wheel's (SPEC §9.9); nil when the detail has no c or r.
+	Wheel *Wheel
 	// Hover is a hover's (SPEC §9.4).
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
-	// Button is the DOM button number on auxclick, dragstart, or a secondary
-	// press from an 0.8 session. Zero is the primary button or an absent button.
+	// Button is the DOM button number on auxclick, dragstart, or a press
+	// where present, as an 0.8 host sent it for its secondary press. Zero is
+	// the primary button or an absent button.
 	Button int
 	// C and R are the pointer's column and row on contextmenu, auxclick, or
-	// a secondary press from an 0.8 session. Each is nil when absent.
+	// a press where present, as Button is. Each is nil when absent.
 	C, R *int
 	// At is the pointer's cell when both C and R are present.
 	At *Cell
@@ -191,6 +244,45 @@ type Drag struct {
 	HasTX, HasTY bool
 }
 
+// Gesture is where a gesture's centre is and its transform since the
+// start (SPEC §9.8). Each gesture carries the whole transform, never a
+// step: a program applies Scale about the centre where the gesture began,
+// Angle, and the centre's move, to the view it had at the start.
+type Gesture struct {
+	// C and R are the surface's cell under the fingers' centre, counted as
+	// a drag's are, on past its edges: in a gesturestart where the fingers
+	// were when the second touched, after it where the centre is now.
+	C, R int
+	// X and Y are the centre's step in the element, for an element with
+	// data-steps; nil where the detail has none.
+	X, Y *int
+	// Scale is the fingers' spread over their spread at the start, and
+	// Angle how far they have turned since, in degrees, clockwise, counted
+	// on past a whole turn: 1 and 0 in a gesturestart.
+	Scale, Angle float64
+	// Fingers is how many fingers are down; a gestureend counts the one
+	// that lifted. A touchpad's pinch has 2.
+	Fingers int
+}
+
+// Wheel is a wheel over an element that takes it (SPEC §9.9): the modifier
+// keys held are the event's Mods, the kind its Pointer.
+type Wheel struct {
+	// DX and DY are the CSS pixels the wheel would have scrolled, positive
+	// to the right and down, summed over a frame.
+	DX, DY float64
+	// C and R are the surface's cell under the pointer, counted as a
+	// drag's are.
+	C, R int
+	// X and Y are the pointer's step in the element, for an element with
+	// data-steps; nil where the detail has none.
+	X, Y *int
+	// Precise is true where the device scrolls by pixels, a touchpad or a
+	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
+	// on notches, and on ModCtrl, and pans on pixels.
+	Precise bool
+}
+
 // EventOf returns the message as an event, if it is one, its detail read
 // by its kind.
 func EventOf(m Message) (Event, bool) {
@@ -215,7 +307,7 @@ func readDetail(e *Event) {
 	case EventClick:
 		var d clickDetail
 		if decodeBody(b, &d) {
-			e.Value, e.Area, e.Mods, e.Count = d.Value, d.Area, d.Mods, d.Count
+			e.Value, e.Area, e.Mods, e.Count, e.Pointer = d.Value, d.Area, d.Mods, d.Count, d.Pointer
 			if d.Href != nil {
 				e.Link = &Link{Href: *d.Href, URL: d.URL}
 			}
@@ -223,13 +315,13 @@ func readDetail(e *Event) {
 	case EventPress:
 		var d pressDetail
 		if decodeBody(b, &d) {
-			e.Area, e.Mods, e.Button = d.Area, d.Mods, d.Button
+			e.Area, e.Mods, e.Button, e.Pointer = d.Area, d.Mods, d.Button, d.Pointer
 			readPointerCell(e, d.C, d.R)
 		}
 	case EventContextMenu:
 		var d contextMenuDetail
 		if decodeBody(b, &d) {
-			e.Area, e.Mods = d.Area, d.Mods
+			e.Area, e.Mods, e.Pointer = d.Area, d.Mods, d.Pointer
 			readPointerCell(e, d.C, d.R)
 		}
 	case EventAuxClick:
@@ -272,13 +364,51 @@ func readDetail(e *Event) {
 	case EventDragStart:
 		var d dragStartDetail
 		if decodeBody(b, &d) {
-			e.Button = d.Button
-			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY})
+			e.Button, e.Pointer = d.Button, d.Pointer
+			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
 		}
-	case EventDrag, EventDragEnd:
+	case EventDrag:
 		var d dragDetail
 		if decodeBody(b, &d) {
 			readDrag(e, d)
+		}
+	case EventDragEnd:
+		var d dragEndDetail
+		if decodeBody(b, &d) {
+			e.Cut = d.Cut
+			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
+		}
+	case EventGestureStart:
+		var d gestureStartDetail
+		if decodeBody(b, &d) {
+			e.Mods, e.Pointer = d.Mods, d.Pointer
+			if d.C != nil && d.R != nil {
+				e.Gesture = &Gesture{C: *d.C, R: *d.R, X: d.X, Y: d.Y, Scale: 1, Fingers: d.Fingers}
+			}
+		}
+	case EventGesture, EventGestureEnd:
+		var d gestureDetail
+		if decodeBody(b, &d) && d.C != nil && d.R != nil {
+			e.Gesture = &Gesture{C: *d.C, R: *d.R, X: d.X, Y: d.Y, Scale: 1, Fingers: d.Fingers}
+			if d.Scale != nil {
+				e.Gesture.Scale = *d.Scale
+			}
+			if d.Angle != nil {
+				e.Gesture.Angle = *d.Angle
+			}
+		}
+	case EventWheel:
+		var d wheelDetail
+		if decodeBody(b, &d) {
+			e.Mods, e.Pointer = d.Mods, d.Pointer
+			if d.C != nil && d.R != nil {
+				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, C: *d.C, R: *d.R, X: d.X, Y: d.Y, Precise: d.Precise}
+			}
+		}
+	case EventPointer:
+		var d pointerDetail
+		if decodeBody(b, &d) {
+			e.Pointer = d.Pointer
 		}
 	case EventView:
 		var d viewDetail
@@ -322,7 +452,7 @@ func readPointerCell(e *Event, c, r *int) {
 }
 
 func readDrag(e *Event, d dragDetail) {
-	e.Drag, e.Mods = &Drag{Col: d.C, Row: d.R}, d.Mods
+	e.Drag, e.Mods, e.Finger = &Drag{Col: d.C, Row: d.R}, d.Mods, d.Finger
 	if d.X != nil {
 		e.Drag.X, e.Drag.HasX = *d.X, true
 	}
@@ -347,7 +477,7 @@ func EncodeEvent(e Event) string {
 	if body == nil {
 		body = detailOf(e)
 	}
-	if e.Kind == EventCommand || e.Kind == EventCaps {
+	if e.Kind == EventCommand || e.Kind == EventCaps || e.Kind == EventPointer {
 		return EncodePlain(Control{{"a", "ev"}, {"e", e.Kind}}, body)
 	}
 	ctl := Control{{"a", "ev"}, {"s", e.Surface}, {"e", e.Kind}}
@@ -362,7 +492,7 @@ func detailOf(e Event) []byte {
 	var d msgp.Encodable
 	switch e.Kind {
 	case EventClick:
-		c := clickDetail{Area: e.Area, Mods: e.Mods, Value: e.Value}
+		c := clickDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, Value: e.Value}
 		if e.Count > 1 {
 			c.Count = e.Count
 		}
@@ -380,13 +510,13 @@ func detailOf(e Event) []byte {
 		}
 		switch e.Kind {
 		case EventPress:
-			p := pressDetail{Area: e.Area, Mods: e.Mods, Button: e.Button, C: c, R: r}
+			p := pressDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, Button: e.Button, C: c, R: r}
 			if p == (pressDetail{}) {
 				return nil
 			}
 			d = &p
 		case EventContextMenu:
-			m := contextMenuDetail{Area: e.Area, Mods: e.Mods, C: c, R: r}
+			m := contextMenuDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, C: c, R: r}
 			if m == (contextMenuDetail{}) {
 				return nil
 			}
@@ -428,7 +558,7 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		g := e.Drag
-		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods}
+		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods, Finger: e.Finger}
 		if g.HasX {
 			dd.X = &g.X
 		}
@@ -441,11 +571,35 @@ func detailOf(e Event) []byte {
 		if g.HasTY {
 			dd.TY = &g.TY
 		}
-		if e.Kind == EventDragStart {
-			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Button: e.Button}
-		} else {
+		switch e.Kind {
+		case EventDragStart:
+			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
+		case EventDragEnd:
+			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut}
+		default:
 			d = &dd
 		}
+	case EventGestureStart, EventGesture, EventGestureEnd:
+		g := e.Gesture
+		if g == nil {
+			return nil
+		}
+		if e.Kind == EventGestureStart {
+			d = &gestureStartDetail{C: &g.C, R: &g.R, X: g.X, Y: g.Y, Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
+		} else {
+			d = &gestureDetail{Scale: &g.Scale, Angle: &g.Angle, C: &g.C, R: &g.R, X: g.X, Y: g.Y, Fingers: g.Fingers}
+		}
+	case EventWheel:
+		w := e.Wheel
+		if w == nil {
+			return nil
+		}
+		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.C, R: &w.R, X: w.X, Y: w.Y, Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
+	case EventPointer:
+		if e.Pointer == "" {
+			return nil
+		}
+		d = &pointerDetail{Pointer: e.Pointer}
 	case EventHover:
 		switch h := e.Hover; {
 		case h == nil:
@@ -581,8 +735,8 @@ func Speaks(query Control) bool {
 
 // SharedVersion is the highest version a query lists (v, SPEC §4) that is
 // among Versions, the one a host that speaks them answers in; false when
-// the query lists none. A host that speaks 0.8 as well answers v=0.8 in
-// 0.8, and v=0.8,0.9 in 0.9.
+// the query lists none. A host that speaks 0.9 as well answers v=0.9 in
+// 0.9, and v=0.9,0.10 in 0.10.
 func SharedVersion(query Control) (string, bool) {
 	listed := strings.Split(Get(query, "v"), ",")
 	for _, v := range slices.Backward(Versions()) {
@@ -596,7 +750,7 @@ func SharedVersion(query Control) (string, bool) {
 // ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks
 // Versions: caps, as ReplyCaps writes them, with V the version SharedVersion
 // finds, and an EVERSION error when the query lists none, its detail the
-// versions spoken, comma-separated (0.8,0.9). caps.V is replaced, in
+// versions spoken, comma-separated (0.9,0.10). caps.V is replaced, in
 // caps.Raw too; the host speaks that version to the program from then on, which a host that
 // keeps a session's version learns from SharedVersion.
 func ReplyQuery(query Control, caps Caps) string {
@@ -692,7 +846,7 @@ func (e *Error) Error() string {
 
 // HasFeature reports whether the host has an optional feature (SPEC §4):
 // FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu or
-// FeatureBackdrop. Everything else a 0.8 host does, it does.
+// FeatureBackdrop. Everything else a host of its version does, it does.
 func HasFeature(c Caps, feature string) bool { return slices.Contains(c.Features, feature) }
 
 // Light reports whether the terminal's colour scheme is light.

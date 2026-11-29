@@ -27,7 +27,7 @@ var features = map[string]bool{
 	"decode.unterminated": true,
 	"scanner.da1":         true,
 	"graphemes":           true,
-	"speaks-0.8":          true, // this package speaks 0.8 as well as 0.9 (SPEC §15)
+	"speaks-0.9":          true, // this package speaks 0.9 as well as 0.10 (SPEC §15)
 }
 
 func applies(t *testing.T, requires []string) {
@@ -601,6 +601,15 @@ func eventView(e Event) map[string]any {
 		view["count"] = e.Count
 	}
 	view["button"] = e.Button
+	view["pointer"] = e.Pointer
+	view["finger"] = e.Finger
+	view["cut"] = e.Cut
+	if g := e.Gesture; g != nil {
+		view["gesture"] = map[string]any{"c": g.C, "r": g.R, "x": g.X, "y": g.Y, "scale": g.Scale, "angle": g.Angle, "fingers": g.Fingers}
+	}
+	if w := e.Wheel; w != nil {
+		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.C, "r": w.R, "x": w.X, "y": w.Y, "precise": w.Precise}
+	}
 	if e.C != nil {
 		view["c"] = *e.C
 	}

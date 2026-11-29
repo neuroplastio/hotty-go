@@ -12,7 +12,7 @@ package hotty
 // Caps is what a host says about itself in its reply to a query (SPEC §4),
 // and, with only the fields that changed, in a caps event (SPEC §9).
 type Caps struct {
-	// V is the protocol version the host implements, one of Versions: "0.9".
+	// V is the protocol version the host implements, one of Versions: "0.10".
 	V string `msg:"v"`
 	// CellCSS is a cell's size in CSS pixels (SPEC §5.3); the zero Size
 	// when the host did not say.
@@ -143,27 +143,30 @@ type errorBody struct {
 // The detail of each event kind (SPEC §9), as the host sends it.
 
 type clickDetail struct {
-	Area  *Area   `msg:"area,omitempty"`
-	Mods  int     `msg:"mods,omitempty"`
-	Href  *string `msg:"href,omitempty"`
-	URL   string  `msg:"url,omitempty"`
-	Value string  `msg:"value,omitempty"`
-	Count int     `msg:"count,omitempty"`
+	Area    *Area   `msg:"area,omitempty"`
+	Mods    int     `msg:"mods,omitempty"`
+	Pointer string  `msg:"pointer,omitempty"`
+	Href    *string `msg:"href,omitempty"`
+	URL     string  `msg:"url,omitempty"`
+	Value   string  `msg:"value,omitempty"`
+	Count   int     `msg:"count,omitempty"`
 }
 
 type pressDetail struct {
-	Area   *Area `msg:"area,omitempty"`
-	Mods   int   `msg:"mods,omitempty"`
-	Button int   `msg:"button,omitempty"`
-	C      *int  `msg:"c,omitempty"`
-	R      *int  `msg:"r,omitempty"`
+	Area    *Area  `msg:"area,omitempty"`
+	Mods    int    `msg:"mods,omitempty"`
+	Pointer string `msg:"pointer,omitempty"`
+	Button  int    `msg:"button,omitempty"`
+	C       *int   `msg:"c,omitempty"`
+	R       *int   `msg:"r,omitempty"`
 }
 
 type contextMenuDetail struct {
-	Area *Area `msg:"area,omitempty"`
-	Mods int   `msg:"mods,omitempty"`
-	C    *int  `msg:"c,omitempty"`
-	R    *int  `msg:"r,omitempty"`
+	Area    *Area  `msg:"area,omitempty"`
+	Mods    int    `msg:"mods,omitempty"`
+	Pointer string `msg:"pointer,omitempty"`
+	C       *int   `msg:"c,omitempty"`
+	R       *int   `msg:"r,omitempty"`
 }
 
 type auxClickDetail struct {
@@ -199,16 +202,6 @@ type fitDetail struct {
 }
 
 type dragDetail struct {
-	C    int  `msg:"c"`
-	R    int  `msg:"r"`
-	Mods int  `msg:"mods,omitempty"`
-	X    *int `msg:"x,omitempty"`
-	Y    *int `msg:"y,omitempty"`
-	TX   *int `msg:"tx,omitempty"`
-	TY   *int `msg:"ty,omitempty"`
-}
-
-type dragStartDetail struct {
 	C      int  `msg:"c"`
 	R      int  `msg:"r"`
 	Mods   int  `msg:"mods,omitempty"`
@@ -216,7 +209,70 @@ type dragStartDetail struct {
 	Y      *int `msg:"y,omitempty"`
 	TX     *int `msg:"tx,omitempty"`
 	TY     *int `msg:"ty,omitempty"`
-	Button int  `msg:"button,omitempty"`
+	Finger *int `msg:"finger,omitempty"`
+}
+
+type dragStartDetail struct {
+	C       int    `msg:"c"`
+	R       int    `msg:"r"`
+	Mods    int    `msg:"mods,omitempty"`
+	Pointer string `msg:"pointer,omitempty"`
+	X       *int   `msg:"x,omitempty"`
+	Y       *int   `msg:"y,omitempty"`
+	TX      *int   `msg:"tx,omitempty"`
+	TY      *int   `msg:"ty,omitempty"`
+	Finger  *int   `msg:"finger,omitempty"`
+	Button  int    `msg:"button,omitempty"`
+}
+
+type dragEndDetail struct {
+	C      int  `msg:"c"`
+	R      int  `msg:"r"`
+	Mods   int  `msg:"mods,omitempty"`
+	X      *int `msg:"x,omitempty"`
+	Y      *int `msg:"y,omitempty"`
+	TX     *int `msg:"tx,omitempty"`
+	TY     *int `msg:"ty,omitempty"`
+	Finger *int `msg:"finger,omitempty"`
+	Cut    bool `msg:"cut,omitempty"`
+}
+
+type gestureStartDetail struct {
+	C       *int   `msg:"c,omitempty"`
+	R       *int   `msg:"r,omitempty"`
+	X       *int   `msg:"x,omitempty"`
+	Y       *int   `msg:"y,omitempty"`
+	Fingers int    `msg:"fingers"`
+	Mods    int    `msg:"mods,omitempty"`
+	Pointer string `msg:"pointer,omitempty"`
+}
+
+// gestureDetail is a gesture's and a gestureend's: Scale and Angle are
+// nil when absent, which reads as 1 and 0, the transform at the start.
+type gestureDetail struct {
+	Scale   *float64 `msg:"scale,omitempty"`
+	Angle   *float64 `msg:"angle,omitempty"`
+	C       *int     `msg:"c,omitempty"`
+	R       *int     `msg:"r,omitempty"`
+	X       *int     `msg:"x,omitempty"`
+	Y       *int     `msg:"y,omitempty"`
+	Fingers int      `msg:"fingers"`
+}
+
+type wheelDetail struct {
+	DX      float64 `msg:"dx"`
+	DY      float64 `msg:"dy"`
+	C       *int    `msg:"c,omitempty"`
+	R       *int    `msg:"r,omitempty"`
+	X       *int    `msg:"x,omitempty"`
+	Y       *int    `msg:"y,omitempty"`
+	Mods    int     `msg:"mods,omitempty"`
+	Pointer string  `msg:"pointer,omitempty"`
+	Precise bool    `msg:"precise"`
+}
+
+type pointerDetail struct {
+	Pointer string `msg:"pointer"`
 }
 
 type hoverDetail struct {

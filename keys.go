@@ -739,8 +739,6 @@ var (
 // With nothing focused the reader is ReaderElement, own is the body's
 // data-keys, and inner the root's and the body's data-keys-inner, since the
 // body stands for the document; a selection reads the same own and inner.
-// In an 0.8 session each data-keys is both its element's own and its inner
-// (HOST.md §5.1): a host passes the ancestors' data-keys as inner.
 //
 // Resolve panics on a reader outside Readers.
 func Resolve(p Platform, reader Reader, own string, inner ...string) *Keymap {

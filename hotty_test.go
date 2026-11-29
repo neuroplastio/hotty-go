@@ -302,7 +302,7 @@ func TestPlaceAtKeepsTheCursor(t *testing.T) {
 }
 
 func TestQuery(t *testing.T) {
-	if got, want := Query(7), "\x1b]7279;a=q:n=7:v=0.8,0.9\x1b\\\x1b[c"; got != want {
+	if got, want := Query(7), "\x1b]7279;a=q:n=7:v=0.9,0.10\x1b\\\x1b[c"; got != want {
 		t.Errorf("Query = %q, want %q", got, want)
 	}
 }
@@ -701,7 +701,7 @@ func TestEvents(t *testing.T) {
 
 // What a host writes is what a program reads.
 func TestEncodeEvent(t *testing.T) {
-	on, x, y := true, 3, 1
+	on, x, y, zero := true, 3, 1, 0
 	for _, e := range []Event{
 		{Surface: "f", Kind: EventClick, Target: "go", Value: "yes", Area: &Area{Col: 1, Row: 2, W: 3, H: 1}, Mods: ModShift | ModSuper, Count: 1},
 		{Surface: "f", Kind: EventClick, Target: "go", Area: &Area{Col: 1, Row: 2, W: 3, H: 1}, Count: 2},
@@ -733,6 +733,18 @@ func TestEncodeEvent(t *testing.T) {
 		{Surface: "d", Kind: EventView, View: &View{Areas: map[string]Area{}, AtEnd: true}},
 		{Surface: "f", Kind: EventSubmit, Target: "form"},
 		{Surface: "g", Kind: EventFocus, Target: "name"},
+		{Surface: "f", Kind: EventPress, Pointer: PointerTouch},
+		{Surface: "f", Kind: EventClick, Target: "go", Pointer: PointerPen, Count: 1},
+		{Surface: "f", Kind: EventContextMenu, Target: "m", Pointer: PointerTouch, C: &x, R: &y},
+		{Surface: "g", Kind: EventDragStart, Target: "fa", Pointer: PointerTouch, Finger: &zero, Drag: &Drag{Col: 1, Row: 0}},
+		{Surface: "g", Kind: EventDrag, Target: "fb", Finger: &y, Drag: &Drag{Col: 5, Row: 0}},
+		{Surface: "g", Kind: EventDragEnd, Finger: &y, Cut: true, Drag: &Drag{Col: 3, Row: 1}},
+		{Surface: "g", Kind: EventGestureStart, Target: "map", Mods: ModCtrl, Pointer: PointerTouch, Gesture: &Gesture{C: 5, R: 1, X: &x, Y: &y, Scale: 1, Fingers: 2}},
+		{Surface: "g", Kind: EventGesture, Target: "map", Gesture: &Gesture{C: 6, R: 1, Scale: 1.5, Angle: -22.5, Fingers: 3}},
+		{Surface: "g", Kind: EventGestureEnd, Target: "map", Gesture: &Gesture{C: 6, R: 1, Scale: 1, Fingers: 2}},
+		{Surface: "g", Kind: EventWheel, Target: "cv", Mods: ModCtrl, Pointer: PointerMouse, Wheel: &Wheel{DY: -40.5, C: 3, Y: &y, Precise: true}},
+		{Surface: "g", Kind: EventWheel, Target: "cv", Wheel: &Wheel{DX: 8, C: 1, R: 1}},
+		{Kind: EventPointer, Pointer: PointerTouch},
 	} {
 		var d Decoder
 		m, _ := d.Feed(EncodeEvent(e))
@@ -748,6 +760,16 @@ func TestEncodeEvent(t *testing.T) {
 		}
 		if !ok || !reflect.DeepEqual(got, e) {
 			t.Errorf("%s: wrote %+v, read %+v", e.Kind, e, got)
+		}
+	}
+	// A pointer event belongs to no surface; a kind it does not know is
+	// the mouse's.
+	if got := EncodeEvent(Event{Surface: "f", Target: "t", Kind: EventPointer, Pointer: PointerPen}); got != EncodePlain(Control{{"a", "ev"}, {"e", "pointer"}}, body(`{"pointer":"pen"}`)) {
+		t.Errorf("a pointer event: %q", got)
+	}
+	for in, want := range map[string]string{"": PointerMouse, "mouse": PointerMouse, "pen": PointerPen, "touch": PointerTouch, "eraser": PointerMouse} {
+		if got := PointerKind(in); got != want {
+			t.Errorf("PointerKind(%q) = %q, want %q", in, got, want)
 		}
 	}
 	// A press with a c and no r has no cell.
@@ -811,7 +833,7 @@ func TestReplies(t *testing.T) {
 
 func TestCaps(t *testing.T) {
 	r, _ := ReplyOf(host(Control{{"a", "ok"}, {"n", "1"}, {"re", "q"}},
-		`{"v":"0.8","cellcss":{"w":10.0,"h":21.0},"scale":2.0,"scheme":"light","features":["hover","menu","future"],`+
+		`{"v":"0.9","cellcss":{"w":10.0,"h":21.0},"scale":2.0,"scheme":"light","features":["hover","menu","future"],`+
 			`"limits":{"surfaces":64},"net":{"img-src":["https://example.com"]},"host":"xterm-addon-hotty","future":1}`))
 	caps := r.Caps
 	if caps == nil || !slices.Contains(Versions(), caps.V) || caps.Host != "xterm-addon-hotty" || caps.Limits["surfaces"] != 64 || caps.Net["img-src"][0] != "https://example.com" {
@@ -830,7 +852,7 @@ func TestCaps(t *testing.T) {
 	if HasFeature(none, FeatureHover) || Light(none) {
 		t.Error("a host that lists nothing")
 	}
-	for _, bad := range []string{`{"v":`, `{"v":"0.8","scale":2}`, `{"v":"0.8","features":["hover",3]}`, `{"v":"0.8","cellcss":{"w":10,"h":21.0}}`, `["v"]`} {
+	for _, bad := range []string{`{"v":`, `{"v":"0.9","scale":2}`, `{"v":"0.9","features":["hover",3]}`, `{"v":"0.9","cellcss":{"w":10,"h":21.0}}`, `["v"]`} {
 		if r, _ := ReplyOf(host(Control{{"a", "ok"}, {"re", "q"}}, bad)); r.Caps != nil {
 			t.Errorf("caps from %s", bad)
 		}

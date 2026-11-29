@@ -65,6 +65,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func ParseKey(name string) (canonical string, ok bool)`](#ParseKey)
 - [`func Place(surface string, p Placement, opts ...ReplyOption) string`](#Place)
 - [`func PlaceAt(surface string, x, y int, p Placement, opts ...ReplyOption) string`](#PlaceAt)
+- [`func PointerKind(pointer string) string`](#PointerKind)
 - [`func Query(n int, opts ...QueryOption) string`](#Query)
 - [`func RemoveAttr(surface, target, name string, opts ...ReplyOption) string`](#RemoveAttr)
 - [`func ReplyCaps(n string, caps Caps) string`](#ReplyCaps)
@@ -134,6 +135,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *FormField) DecodeMsg(dc *msgp.Reader) (err error)`](#FormField.DecodeMsg)
   - [`func (z FormField) EncodeMsg(en *msgp.Writer) (err error)`](#FormField.EncodeMsg)
   - [`func (z FormField) Msgsize() (s int)`](#FormField.Msgsize)
+- [`type Gesture`](#Gesture)
 - [`type HitCell`](#HitCell)
   - [`func (z *HitCell) DecodeMsg(dc *msgp.Reader) (err error)`](#HitCell.DecodeMsg)
   - [`func (z *HitCell) EncodeMsg(en *msgp.Writer) (err error)`](#HitCell.EncodeMsg)
@@ -222,6 +224,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *TouchArea) EncodeMsg(en *msgp.Writer) (err error)`](#TouchArea.EncodeMsg)
   - [`func (z *TouchArea) Msgsize() (s int)`](#TouchArea.Msgsize)
 - [`type View`](#View)
+- [`type Wheel`](#Wheel)
 - [`type Window`](#Window)
 
 ## <a id="pkg-constants"></a>Constants
@@ -264,8 +267,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.8 as well: Versions.
-	Version = "0.9"
+	// speaks 0.9 as well: Versions.
+	Version = "0.10"
 )
 ```
 
@@ -296,7 +299,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a>
 
 ```go
 const (
@@ -318,16 +321,39 @@ const (
 	// Target are empty.
 	EventCommand = "command" // an edit command the program takes, by its key or a menu, or a pick from its own menu (SPEC §10.6, §10.7)
 	EventCaps    = "caps"    // a capability changed (SPEC §4)
+	EventPointer = "pointer" // the user pressed, touched or scrolled with another kind of pointer than the program last heard of, or for the first time (SPEC §9)
 
 	// A drag (SPEC §9.1), on an element with data-on~=drag. In the host's
 	// events (Drags), EventDrag stands for all three.
 	EventDragStart = "dragstart" // a drag began on the element
 	EventDrag      = "drag"      // the element under the pointer changed
 	EventDragEnd   = "dragend"   // the button released, or the drag cut short
+
+	// A gesture (SPEC §9.8), on an element with data-on~=gesture: two
+	// fingers or more, or a touchpad's pinch.
+	EventGestureStart = "gesturestart" // a second finger touched and one passed the slop, or a touchpad's pinch began
+	EventGesture      = "gesture"      // the transform changed, at most once a frame
+	EventGestureEnd   = "gestureend"   // fewer than two fingers are left, the pinch ended, or the gesture was cut short
+
+	// EventWheel is a wheel or a touchpad's scroll over an element with
+	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
+	EventWheel = "wheel"
 )
 ```
 
 Event kinds (SPEC §9). A program ignores kinds it does not know: later versions add some.
+
+<a id="PointerMouse"></a><a id="PointerPen"></a><a id="PointerTouch"></a>
+
+```go
+const (
+	PointerMouse = "mouse"
+	PointerPen   = "pen"
+	PointerTouch = "touch"
+)
+```
+
+The kinds of pointer, as Pointer Events name them (SPEC §9), in Event.Pointer. A touchpad is PointerMouse. A program takes a kind it does not know, a later version's, as PointerMouse: PointerKind.
 
 <a id="ButtonPrimary"></a><a id="ButtonMiddle"></a><a id="ButtonSecondary"></a><a id="ButtonBack"></a><a id="ButtonForward"></a>
 
@@ -566,7 +592,7 @@ Has reports whether a control has a key.
 func HasFeature(c Caps, feature string) bool
 ```
 
-HasFeature reports whether the host has an optional feature (SPEC §4): FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu or FeatureBackdrop. Everything else a 0.8 host does, it does.
+HasFeature reports whether the host has an optional feature (SPEC §4): FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu or FeatureBackdrop. Everything else a host of its version does, it does.
 
 ## <a id="Hide"></a>func Hide
 
@@ -672,13 +698,21 @@ func PlaceAt(surface string, x, y int, p Placement, opts ...ReplyOption) string
 
 PlaceAt places a surface with its window's top-left corner at cell (x, y), counted from 0 at the screen's top-left, and leaves the cursor where it was: the way a full-screen program lays surfaces out without disturbing its own drawing. It saves the cursor (DECSC), moves it, places with C=1, and restores it (DECRC).
 
+## <a id="PointerKind"></a>func PointerKind
+
+```go
+func PointerKind(pointer string) string
+```
+
+PointerKind is the kind of pointer a program takes pointer as (SPEC §9): PointerPen or PointerTouch as they are, and PointerMouse for every other, none and a kind this package does not know included.
+
 ## <a id="Query"></a>func Query
 
 ```go
 func Query(n int, opts ...QueryOption) string
 ```
 
-Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.8,0.9, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
+Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.9,0.10, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
 
 ## <a id="RemoveAttr"></a>func RemoveAttr
 
@@ -726,7 +760,7 @@ ReplyOK is a host's success reply (SPEC §3.6), as a host or a relay answering f
 func ReplyQuery(query Control, caps Caps) string
 ```
 
-ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.8,0.9). caps.V is replaced, in caps.Raw too; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
+ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.9,0.10). caps.V is replaced, in caps.Raw too; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
 
 ## <a id="Res"></a>func Res
 
@@ -800,7 +834,7 @@ SetVar sets the custom property --name on an element.
 func SharedVersion(query Control) (string, bool)
 ```
 
-SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.8 as well answers v=0.8 in 0.8, and v=0.8,0.9 in 0.9.
+SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.9 as well answers v=0.9 in 0.9, and v=0.9,0.10 in 0.10.
 
 ## <a id="Speaks"></a>func Speaks
 
@@ -850,7 +884,7 @@ ValidName reports whether s is a surface name a host accepts: 1 to 64 of A–Z, 
 func Versions() []string
 ```
 
-Versions are the protocol versions this package speaks, oldest first: 0.8 and 0.9 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last.
+Versions are the protocol versions this package speaks, oldest first: 0.9 and 0.10 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.10 is after 0.9.
 
 ## <a id="WithdrawLate"></a>func WithdrawLate
 
@@ -1016,7 +1050,7 @@ The axes of Scroll.
 
 ```go
 type Caps struct {
-	// V is the protocol version the host implements, one of Versions: "0.9".
+	// V is the protocol version the host implements, one of Versions: "0.10".
 	V string `msg:"v"`
 	// CellCSS is a cell's size in CSS pixels (SPEC §5.3); the zero Size
 	// when the host did not say.
@@ -1234,7 +1268,7 @@ type Detector struct {
 
 Detector decides whether the terminal is a hotty host (SDK.md §3.8). It is a state machine with the time passed in, so it behaves the same however the program reads the terminal: the program sends what Start returns, gives it each DA1 answer and each reply it reads, calls Tick at Deadline, and End when the input ends or it gives up.
 
-The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.8 or 0.9, which the host speaks from then on and which the program reads when it must tell them apart. An 0.8 host uses secondary press and reads only data-keys (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
+The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.9 or 0.10, which the host speaks from then on and which the program reads when it must tell them apart. A 0.9 host sends no pointer kind, finger, cut, gesture or wheel (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
 
 Every DA1 answer from the start until Done is detection's, and the program swallows it: it answers the query's fence, or a question asked before, and is no key. A reply that answers the query, ok or an error, is detection's whenever it comes.
 
@@ -1406,25 +1440,48 @@ type Event struct {
 	// and its value: two fields of one name are two pairs.
 	Fields []FormField
 	// Mods are the modifier keys held (ModShift, …), as bits: in a click,
-	// a press, a contextmenu, an auxclick and a drag's events.
+	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart
+	// and a wheel.
 	Mods int
+	// Pointer is the kind of pointer that made the event (SPEC §9), as it
+	// came, a later kind included (PointerKind says how to take it): in a click, a
+	// press, a contextmenu, a dragstart, a gesturestart, a wheel and a
+	// pointer. Empty from the keyboard, on a drag's drag and dragend and a
+	// gesture's gesture and gestureend, which belong to their start, and in
+	// a 0.9 session.
+	Pointer string
+	// Finger is a touch's drag's finger, in its dragstart, drag and
+	// dragend: the lowest number no finger down held when it touched, so 0
+	// for the first (SPEC §9.1). Nil for a mouse's or a pen's drag. A
+	// program pairs a drag's events by Surface and Finger.
+	Finger *int
+	// Cut is true on a dragend that something other than the release or
+	// the lift ended: a gesture, a hide, a new document, a lost pointer
+	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
+	Cut bool
 	// Link is a link's in a click or auxclick.
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
 	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
+	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
+	// §9.8); nil when the detail has no c or r.
+	Gesture *Gesture
+	// Wheel is a wheel's (SPEC §9.9); nil when the detail has no c or r.
+	Wheel *Wheel
 	// Hover is a hover's (SPEC §9.4).
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
-	// Button is the DOM button number on auxclick, dragstart, or a secondary
-	// press from an 0.8 session. Zero is the primary button or an absent button.
+	// Button is the DOM button number on auxclick, dragstart, or a press
+	// where present, as an 0.8 host sent it for its secondary press. Zero is
+	// the primary button or an absent button.
 	Button int
 	// C and R are the pointer's column and row on contextmenu, auxclick, or
-	// a secondary press from an 0.8 session. Each is nil when absent.
+	// a press where present, as Button is. Each is nil when absent.
 	C, R *int
 	// At is the pointer's cell when both C and R are present.
 	At *Cell
@@ -1541,6 +1598,29 @@ func (z FormField) Msgsize() (s int)
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 
+## <a id="Gesture"></a>type Gesture
+
+```go
+type Gesture struct {
+	// C and R are the surface's cell under the fingers' centre, counted as
+	// a drag's are, on past its edges: in a gesturestart where the fingers
+	// were when the second touched, after it where the centre is now.
+	C, R int
+	// X and Y are the centre's step in the element, for an element with
+	// data-steps; nil where the detail has none.
+	X, Y *int
+	// Scale is the fingers' spread over their spread at the start, and
+	// Angle how far they have turned since, in degrees, clockwise, counted
+	// on past a whole turn: 1 and 0 in a gesturestart.
+	Scale, Angle float64
+	// Fingers is how many fingers are down; a gestureend counts the one
+	// that lifted. A touchpad's pinch has 2.
+	Fingers int
+}
+```
+
+Gesture is where a gesture's centre is and its transform since the start (SPEC §9.8). Each gesture carries the whole transform, never a step: a program applies Scale about the centre where the gesture began, Angle, and the centre's move, to the view it had at the start.
+
 ## <a id="HitCell"></a>type HitCell
 
 ```go
@@ -1636,7 +1716,7 @@ Resolve makes the keymap a reader reads (SPEC §10.2, Keymaps; SDK.md §3.10): f
   - no reader takes a binding in inner to program or prefix of a key it uses: one a field types (KeyText), or its row of SPEC §10.2's first table, unmodified or with shift only (a button's space and enter, a select's characters, space, enter and moves, a date input's characters and keys);
   - each takes default from own only. A binding to default gives the key back: in a field, to the default keymap or to typing.
 
-With nothing focused the reader is ReaderElement, own is the body's data-keys, and inner the root's and the body's data-keys-inner, since the body stands for the document; a selection reads the same own and inner. In an 0.8 session each data-keys is both its element's own and its inner (HOST.md §5.1): a host passes the ancestors' data-keys as inner.
+With nothing focused the reader is ReaderElement, own is the body's data-keys, and inner the root's and the body's data-keys-inner, since the body stands for the document; a selection reads the same own and inner.
 
 Resolve panics on a reader outside Readers.
 
@@ -2513,6 +2593,28 @@ type View struct {
 ```
 
 View is what a view event reports (SPEC §9.5): every element with data-on~=view and an id that is in view, not only what changed.
+
+## <a id="Wheel"></a>type Wheel
+
+```go
+type Wheel struct {
+	// DX and DY are the CSS pixels the wheel would have scrolled, positive
+	// to the right and down, summed over a frame.
+	DX, DY float64
+	// C and R are the surface's cell under the pointer, counted as a
+	// drag's are.
+	C, R int
+	// X and Y are the pointer's step in the element, for an element with
+	// data-steps; nil where the detail has none.
+	X, Y *int
+	// Precise is true where the device scrolls by pixels, a touchpad or a
+	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
+	// on notches, and on ModCtrl, and pans on pixels.
+	Precise bool
+}
+```
+
+Wheel is a wheel over an element that takes it (SPEC §9.9): the modifier keys held are the event's Mods, the kind its Pointer.
 
 ## <a id="Window"></a>type Window
 
