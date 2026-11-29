@@ -6,9 +6,9 @@ called surfaces, on rectangles of cells, and hears what the user does in
 them. A surface can be a card left in the scrollback, a chart that streams,
 a form that asks, or the panels of a full-screen Bubble Tea program.
 
-It speaks hotty 0.9 and 0.8 (`hotty.Versions`, SPEC §4, §15): a host of
+It speaks hotty 0.10 and 0.9 (`hotty.Versions`, SPEC §4, §15): a host of
 either is a host to it, and `Caps.V` says which. Its query lists both
-(`a=q:n=1:v=0.8,0.9`, SPEC §4); a terminal of no version it lists is no host
+(`a=q:n=1:v=0.9,0.10`, SPEC §4); a terminal of no version it lists is no host
 to it, and the program draws in cells. A key is named as
 [myelin key names](https://github.com/neuroplastio/myelin/blob/myelinkey/v0.1.0/myelinkey/SPEC.md)
 names it (`ctrl+a`, `arrow_left`, `shift+g`; SPEC §10.4), and a host's
@@ -18,20 +18,33 @@ A 0.9 document puts a focused element's bindings in `data-keys` and
 bindings for its descendants in `data-keys-inner`. For example, put
 `hotty.TerminalKeys` in the `data-keys-inner` of the element holding the
 fields and use `hotty.Resolve(platform, hotty.ReaderInput, "", hotty.TerminalKeys)`
-to edit a single-line field in cells. For an 0.8 session, put the
-descendant bindings in the wrapper's `data-keys` as well.
+to edit a single-line field in cells.
 
 For element menus, subscribe with `data-on="contextmenu"` and handle
 `hotty.EventContextMenu`. Place the menu at `Event.At` if present, or by
-`Event.Area` for the menu key. For an 0.8 session, add `secondary` to
-`data-on` and handle `hotty.EventPress` with `hotty.ButtonSecondary`.
-The `aux` opt-in reports other buttons as `hotty.EventAuxClick` at
+`Event.Area` for the menu key. The `aux` opt-in reports other buttons as `hotty.EventAuxClick` at
 release. Use `rightbutton` to take the secondary button that way too.
 A drag handler for the primary button checks for `hotty.ButtonPrimary`
 on `hotty.EventDragStart`.
 
+Events from a pointer carry its kind in `Event.Pointer`
+(`hotty.PointerMouse`, `PointerPen`, `PointerTouch`; `hotty.PointerKind`
+takes a later kind as the mouse), and `hottytea.Session.Pointer` and
+`hottyterm.Term.Pointer` keep the kind of the last `hotty.EventPointer`,
+for a program that draws its hints in cells. Key a touch's drag by
+`Event.Surface` and `Event.Finger`, and drop what a `hotty.EventDragEnd`
+with `Event.Cut` drew. `data-on="gesture"` brings
+`hotty.EventGestureStart`, `EventGesture` and `EventGestureEnd`, each
+with the whole transform since the start in `Event.Gesture`, and
+`data-on="wheel"` brings `hotty.EventWheel`, CSS pixels in `Event.Wheel`,
+`Precise` for a touchpad's. A 0.9 host sends none of it: give a canvas
+keys or controls to zoom and pan there too. Style for touch with
+`@media (pointer: coarse)`; no capability says it.
+
 `hottytest` speaks both versions. It applies focus fixup after document
-changes and can play clicks, context menus and drags. It has no layout,
+changes and can play clicks, context menus and drags, a finger's drag
+each (`TouchDragStart`), gestures, the wheel and the kind of pointer
+(`UsePointer`). It has no layout,
 so a scroll moves nothing and a hit names no element (SDK.md §4.4).
 
 The SDK:
@@ -93,7 +106,7 @@ of what it imports:
 go get neuroplast.io/hotty-go neuroplast.io/hotty-go/hottyterm
 ```
 
-0.9.x speaks hotty 0.9 and 0.8; the patch number is this repository's own.
+0.10.x speaks hotty 0.10 and 0.9; the patch number is this repository's own.
 
 Up to v0.7.0 the modules were `github.com/neuroplastio/hotty-go/...`; from
 v0.7.1 they are `neuroplast.io/hotty-go/...`, so upgrading changes the import
