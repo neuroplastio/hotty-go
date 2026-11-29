@@ -1180,7 +1180,10 @@ func (h *Host) Click(surface, id string, keys ...string) error {
 	if err != nil {
 		return err
 	}
-	h.pointed(h.pointerKind())
+	if !s.detached {
+		// A detached surface is no longer the program's (SPEC §5.5).
+		h.pointed(h.pointerKind())
+	}
 	if h.alt1(keys) {
 		return nil
 	}
@@ -1204,7 +1207,9 @@ func (h *Host) DoubleClick(surface, id string, keys ...string) error {
 	if err != nil {
 		return err
 	}
-	h.pointed(h.pointerKind())
+	if !s.detached {
+		h.pointed(h.pointerKind())
+	}
 	if h.alt1(keys) {
 		return nil
 	}
@@ -1234,7 +1239,10 @@ func (h *Host) ClickLink(surface, href string, keys ...string) error {
 	if el == nil {
 		return fmt.Errorf("%w: a link to %s in %s", ErrNoElement, href, s.name)
 	}
-	h.pointed(h.pointerKind())
+	if !s.detached {
+		// A detached surface is no longer the program's (SPEC §5.5).
+		h.pointed(h.pointerKind())
+	}
 	if h.alt1(keys) {
 		return nil
 	}
