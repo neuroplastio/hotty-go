@@ -39,7 +39,7 @@ func (f *fake) readQuery(t *testing.T) {
 
 func capsReply() string {
 	return hotty.Encode(hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}, {K: "n", V: "1"}},
-		hottytest.Body(`{"v":"0.8","cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":64}}`))
+		hottytest.Body(`{"v":"0.10","cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":64}}`))
 }
 
 func TestDetectHost(t *testing.T) {
@@ -140,6 +140,29 @@ func TestCapsEventsAreMerged(t *testing.T) {
 	}
 }
 
+// A pointer event says which kind the user points with now, and still
+// reaches Events (SDK.md §4.8).
+func TestPointerEventsAreKept(t *testing.T) {
+	f := newFake(&Known{Native: true, Caps: hotty.Caps{V: hotty.Version}})
+	f.t.Detect(context.Background())
+	if got := f.t.Pointer(); got != hotty.PointerMouse {
+		t.Errorf("before any: %q", got)
+	}
+	evs := f.t.Events(context.Background())
+	ev := hotty.Encode(hotty.Control{{K: "a", V: "ev"}, {K: "e", V: "pointer"}}, hottytest.Body(`{"pointer":"pen"}`))
+	go func() { _, _ = io.WriteString(f.answer, ev) }()
+	m, ok := (<-evs).(Message)
+	if !ok {
+		t.Fatal("no message")
+	}
+	if e, _ := hotty.EventOf(m.Message); e.Kind != hotty.EventPointer || e.Pointer != hotty.PointerPen {
+		t.Errorf("event %+v", e)
+	}
+	if got := f.t.Pointer(); got != hotty.PointerPen {
+		t.Errorf("after a pen: %q", got)
+	}
+}
+
 func TestSizesAndResized(t *testing.T) {
 	size := Size{100, 30}
 	tm := New(strings.NewReader(""), io.Discard, "x", func() (int, int) { return size.Cols, size.Rows }, nil)
@@ -211,7 +234,7 @@ func TestDetectIgnoresAnotherNumber(t *testing.T) {
 	f := newFake(nil)
 	go func() {
 		f.readQuery(t)
-		other := hotty.Encode(hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}, {K: "n", V: "9"}}, hottytest.Body(`{"v":"0.8"}`))
+		other := hotty.Encode(hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}, {K: "n", V: "9"}}, hottytest.Body(`{"v":"0.10"}`))
 		_, _ = io.WriteString(f.answer, other+"\x1b[?62;22c")
 	}()
 	if f.t.Detect(context.Background()) {

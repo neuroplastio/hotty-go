@@ -122,6 +122,7 @@ type Term struct {
 	detected bool
 	native   bool
 	caps     hotty.Caps
+	pointer  string // the kind of the last pointer event, "" before one
 	lateOpen bool // a late answer may still come (Late)
 
 	// The input: a goroutine reads In and routes each event to the first
@@ -322,6 +323,16 @@ func (t *Term) Caps() hotty.Caps {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.caps
+}
+
+// Pointer is the kind of pointer the user last pointed with, from the
+// pointer events the host has sent (SPEC §9; SDK.md §4.8):
+// hotty.PointerMouse until the first, and for a kind this package does not
+// know. The events still reach Events.
+func (t *Term) Pointer() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return hotty.PointerKind(t.pointer)
 }
 
 // Detect asks the terminal whether it is a hotty host (SPEC §4), once, and
@@ -753,11 +764,19 @@ func (t *Term) start() {
 	}()
 }
 
-// mergeCaps folds a caps event into the capabilities (SPEC §4).
+// mergeCaps folds a caps event into the capabilities (SPEC §4), and keeps
+// a pointer event's kind (SPEC §9).
 func (t *Term) mergeCaps(m hotty.Message) {
-	if e, ok := hotty.EventOf(m); ok && e.Kind == hotty.EventCaps && e.Changed != nil {
+	e, ok := hotty.EventOf(m)
+	switch {
+	case !ok:
+	case e.Kind == hotty.EventCaps && e.Changed != nil:
 		t.mu.Lock()
 		t.caps = hotty.Merge(t.caps, *e.Changed)
+		t.mu.Unlock()
+	case e.Kind == hotty.EventPointer:
+		t.mu.Lock()
+		t.pointer = e.Pointer
 		t.mu.Unlock()
 	}
 }

@@ -29,7 +29,7 @@ func from(ctl hotty.Control, body string) tea.Msg {
 
 func caps(n string) tea.Msg {
 	return from(hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}, {K: "n", V: n}},
-		`{"v":"0.8","cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":64},"host":"test"}`)
+		`{"v":"0.10","cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":64},"host":"test"}`)
 }
 
 var da1 = uv.PrimaryDeviceAttributesEvent{62, 22}
@@ -606,5 +606,23 @@ func TestCapsEventsAreMerged(t *testing.T) {
 	}
 	if s.Caps.Mod != "super" || s.Caps.CellCSS.H != 20 || s.Caps.Scheme != "dark" {
 		t.Errorf("caps %+v", s.Caps)
+	}
+}
+
+// A pointer event says which kind the user points with now: the mouse
+// until the first, and for a kind this package does not know (SDK.md §4.8).
+func TestPointerEventsAreKept(t *testing.T) {
+	s := native()
+	if s.Pointer != hotty.PointerMouse {
+		t.Errorf("before any: %q", s.Pointer)
+	}
+	for body, want := range map[string]string{`{"pointer":"touch"}`: hotty.PointerTouch, `{"pointer":"eraser"}`: hotty.PointerMouse} {
+		msg, _ := s.Update(from(hotty.Control{{K: "a", V: "ev"}, {K: "e", V: "pointer"}}, body))
+		if e, ok := msg.(EventMsg); !ok || e.Kind != hotty.EventPointer {
+			t.Fatalf("got %#v", msg)
+		}
+		if s.Pointer != want {
+			t.Errorf("%s: %q, want %q", body, s.Pointer, want)
+		}
 	}
 }

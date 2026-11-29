@@ -406,6 +406,11 @@ type Session struct {
 	// current by the caps events it has sent since (hotty.Merge); the events
 	// still come back as EventMsg.
 	Caps hotty.Caps
+	// Pointer is the kind of pointer the user last pointed with, from the
+	// pointer events (SPEC §9; SDK.md §4.8): hotty.PointerMouse until the
+	// first, and for a kind this package does not know. A program in the
+	// cells draws its hints by it. The events still come back as EventMsg.
+	Pointer string
 	// Late makes Detect ask for a late answer (hotty.Late, SPEC §4), for a
 	// program that draws either rendition whenever Mode says: one that may
 	// run in a multiplexer's pane before a terminal is attached to it. If

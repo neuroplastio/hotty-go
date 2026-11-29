@@ -58,6 +58,7 @@ A command that exits hands the terminal to whatever runs next, usually a shell, 
   - [`func (t *Term) LineStart(ctx context.Context) error`](#Term.LineStart)
   - [`func (t *Term) Native() bool`](#Term.Native)
   - [`func (t *Term) OnClose(fn func() error)`](#Term.OnClose)
+  - [`func (t *Term) Pointer() string`](#Term.Pointer)
   - [`func (t *Term) Print(name, html string, p hotty.Placement) (string, error)`](#Term.Print)
   - [`func (t *Term) Raw() (restore func(), err error)`](#Term.Raw)
   - [`func (t *Term) Request(ctx context.Context, build func(hotty.ReplyOption) string) (hotty.Reply, error)`](#Term.Request)
@@ -291,6 +292,14 @@ func (t *Term) OnClose(fn func() error)
 ```
 
 OnClose adds fn to what Close does, after what it did already: a host that runs programs in-process (a shell in a page) releases the program's hold on the input there, so that a read left blocked on In ends.
+
+### <a id="Term.Pointer"></a>func (*Term) Pointer
+
+```go
+func (t *Term) Pointer() string
+```
+
+Pointer is the kind of pointer the user last pointed with, from the pointer events the host has sent (SPEC §9; SDK.md §4.8): hotty.PointerMouse until the first, and for a kind this package does not know. The events still reach Events.
 
 ### <a id="Term.Print"></a>func (*Term) Print
 
