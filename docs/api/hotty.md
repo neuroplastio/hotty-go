@@ -1452,10 +1452,12 @@ type Event struct {
 	Pointer string
 	// Finger is a touch's drag's finger, in its dragstart, drag and
 	// dragend: the lowest number no finger down held when it touched, so 0
-	// for the first (SPEC §9.1). -1 for a mouse's or a pen's drag, for
-	// every other event, and in a 0.9 session. A program pairs a drag's
-	// events by Surface and Finger.
-	Finger int
+	// for the first (SPEC §9.1). HasFinger says whether the detail has
+	// one: false for a mouse's or a pen's drag, for every other event, and
+	// in a 0.9 session. A program pairs a drag's events by Surface and
+	// Finger.
+	Finger    int
+	HasFinger bool
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
 	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.

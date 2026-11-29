@@ -122,10 +122,12 @@ type Event struct {
 	Pointer string
 	// Finger is a touch's drag's finger, in its dragstart, drag and
 	// dragend: the lowest number no finger down held when it touched, so 0
-	// for the first (SPEC §9.1). -1 for a mouse's or a pen's drag, for
-	// every other event, and in a 0.9 session. A program pairs a drag's
-	// events by Surface and Finger.
-	Finger int
+	// for the first (SPEC §9.1). HasFinger says whether the detail has
+	// one: false for a mouse's or a pen's drag, for every other event, and
+	// in a 0.9 session. A program pairs a drag's events by Surface and
+	// Finger.
+	Finger    int
+	HasFinger bool
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
 	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
@@ -295,7 +297,7 @@ func EventOf(m Message) (Event, bool) {
 	if Get(m.Control, "a") != "ev" {
 		return Event{}, false
 	}
-	e := Event{Surface: Get(m.Control, "s"), Kind: Get(m.Control, "e"), Target: Get(m.Control, "t"), Finger: -1}
+	e := Event{Surface: Get(m.Control, "s"), Kind: Get(m.Control, "e"), Target: Get(m.Control, "t")}
 	if len(m.Payload) > 0 {
 		e.Detail = m.Payload
 		readDetail(&e)
@@ -482,7 +484,7 @@ func stepOf(v int, has bool) *int {
 func readDrag(e *Event, d dragDetail) {
 	e.Drag, e.Mods = &Drag{Col: d.C, Row: d.R}, d.Mods
 	if d.Finger != nil {
-		e.Finger = *d.Finger
+		e.Finger, e.HasFinger = *d.Finger, true
 	}
 	if d.X != nil {
 		e.Drag.X, e.Drag.HasX = *d.X, true
@@ -589,7 +591,7 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		g := e.Drag
-		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods, Finger: stepOf(e.Finger, e.Finger >= 0)}
+		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods, Finger: stepOf(e.Finger, e.HasFinger)}
 		if g.HasX {
 			dd.X = &g.X
 		}

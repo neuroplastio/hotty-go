@@ -32,8 +32,8 @@ Events from a pointer carry its kind in `Event.Pointer`
 takes a later kind as the mouse), and `hottytea.Session.Pointer` and
 `hottyterm.Term.Pointer` keep the kind of the last `hotty.EventPointer`,
 for a program that draws its hints in cells. Key a touch's drag by
-`Event.Surface` and `Event.Finger` (-1 for the mouse's and a pen's), and
-drop what a `hotty.EventDragEnd` with `Event.Cut` drew. `data-on="gesture"` brings
+`Event.Surface` and `Event.Finger` (`HasFinger` false for the mouse's and
+a pen's), and drop what a `hotty.EventDragEnd` with `Event.Cut` drew. `data-on="gesture"` brings
 `hotty.EventGestureStart`, `EventGesture` and `EventGestureEnd`, each
 with the whole transform since the start in `Event.Gesture`, and
 `data-on="wheel"` brings `hotty.EventWheel`, CSS pixels in `Event.Wheel`,

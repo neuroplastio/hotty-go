@@ -718,15 +718,15 @@ func TestEncodeEvent(t *testing.T) {
 		{Surface: "f", Kind: EventAuxClick, Target: "link", Button: ButtonBack, At: &Cell{Col: 3, Row: 1}, Mods: ModShift, Value: "open", Link: &Link{Href: "/docs", URL: "https://example.com/docs"}},
 		{Surface: "f", Kind: EventAuxClick, Target: "empty", Button: ButtonMiddle, HasValue: true},
 		{Surface: "f", Kind: EventAuxClick, Target: "absent", Button: ButtonMiddle},
-		{Surface: "g", Kind: EventDragStart, Target: "item", Button: ButtonForward, Finger: -1, Drag: &Drag{Col: 3, Row: 1, X: x, HasX: true}},
+		{Surface: "g", Kind: EventDragStart, Target: "item", Button: ButtonForward, Drag: &Drag{Col: 3, Row: 1, X: x, HasX: true}},
 		{Surface: "f", Kind: EventChange, Target: "box", Checked: &on, Value: "on"},
 		{Surface: "f", Kind: EventChange, Target: "name", Value: ""},
 		{Surface: "f", Kind: EventInput, Target: "q", Value: "ab"},
 		{Surface: "f", Kind: EventSubmit, Target: "form", Fields: []FormField{{"name", "Ada"}, {"name", "Bo"}}},
 		{Surface: "f", Kind: EventFit, FitRows: 7},
-		{Surface: "g", Kind: EventDrag, Target: "c1", Mods: ModShift, Finger: -1, Drag: &Drag{Col: -2, Row: 5, X: x, HasX: true}},
-		{Surface: "g", Kind: EventDragEnd, Finger: -1, Drag: &Drag{Col: 1, Row: 0}},
-		{Surface: "g", Kind: EventDrag, Target: "col", Finger: -1, Drag: &Drag{Col: 1, Row: 2, TX: 0, HasTX: true, TY: 2, HasTY: true}},
+		{Surface: "g", Kind: EventDrag, Target: "c1", Mods: ModShift, Drag: &Drag{Col: -2, Row: 5, X: x, HasX: true}},
+		{Surface: "g", Kind: EventDragEnd, Drag: &Drag{Col: 1, Row: 0}},
+		{Surface: "g", Kind: EventDrag, Target: "col", Drag: &Drag{Col: 1, Row: 2, TX: 0, HasTX: true, TY: 2, HasTY: true}},
 		{Surface: "g", Kind: EventHover, Target: "c1", Hover: &Hover{Col: 0, Row: 4}},
 		{Surface: "g", Kind: EventHover, Hover: &Hover{Out: true}},
 		{Surface: "d", Kind: EventView, View: &View{Areas: map[string]Area{"intro": {Col: 0, Row: -3, W: 40, H: 5}, "usage": {Col: 0, Row: 2, W: 40, H: 9}}}},
@@ -736,9 +736,9 @@ func TestEncodeEvent(t *testing.T) {
 		{Surface: "f", Kind: EventPress, Pointer: PointerTouch},
 		{Surface: "f", Kind: EventClick, Target: "go", Pointer: PointerPen, Count: 1},
 		{Surface: "f", Kind: EventContextMenu, Target: "m", Pointer: PointerTouch, C: &x, R: &y},
-		{Surface: "g", Kind: EventDragStart, Target: "fa", Pointer: PointerTouch, Finger: 0, Drag: &Drag{Col: 1, Row: 0}},
-		{Surface: "g", Kind: EventDrag, Target: "fb", Finger: 1, Drag: &Drag{Col: 5, Row: 0}},
-		{Surface: "g", Kind: EventDragEnd, Finger: 1, Cut: true, Drag: &Drag{Col: 3, Row: 1}},
+		{Surface: "g", Kind: EventDragStart, Target: "fa", Pointer: PointerTouch, Finger: 0, HasFinger: true, Drag: &Drag{Col: 1, Row: 0}},
+		{Surface: "g", Kind: EventDrag, Target: "fb", Finger: 1, HasFinger: true, Drag: &Drag{Col: 5, Row: 0}},
+		{Surface: "g", Kind: EventDragEnd, Finger: 1, HasFinger: true, Cut: true, Drag: &Drag{Col: 3, Row: 1}},
 		{Surface: "g", Kind: EventGestureStart, Target: "map", Mods: ModCtrl, Pointer: PointerTouch, Gesture: &Gesture{Col: 5, Row: 1, X: x, Y: y, HasX: true, HasY: true, Scale: 1, Fingers: 2}},
 		{Surface: "g", Kind: EventGesture, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Angle: -22.5, Fingers: 3}},
 		{Surface: "g", Kind: EventGestureEnd, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1, Fingers: 2}},
@@ -750,9 +750,6 @@ func TestEncodeEvent(t *testing.T) {
 		m, _ := d.Feed(EncodeEvent(e))
 		got, ok := EventOf(m)
 		got.Detail = nil
-		if e.Kind != EventDragStart && e.Kind != EventDrag && e.Kind != EventDragEnd {
-			e.Finger = -1 // only a drag carries a finger
-		}
 		if e.Kind == EventAuxClick && e.Value != "" {
 			e.HasValue = true
 		}

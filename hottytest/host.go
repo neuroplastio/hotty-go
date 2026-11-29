@@ -1490,7 +1490,7 @@ func (h *Host) startDrag(s *Surface, on *html.Node, button, c, r, x, y, mods int
 	}
 	d.x, d.y = d.clamp(x, y)
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Target: id, Kind: hotty.EventDragStart, Button: button, Mods: mods,
-		Pointer: h.kindOf(kind), Finger: d.fingerOr(),
+		Pointer: h.kindOf(kind), Finger: d.fingerOr(), HasFinger: d.finger != nil,
 		Drag: &hotty.Drag{Col: c, Row: r, X: d.x, Y: d.y, HasX: d.n[0] > 0, HasY: d.n[1] > 0}}))
 	return d
 }
@@ -1717,10 +1717,10 @@ func (d *drag) detail(c, r int, keys []string) map[string]any {
 	return m
 }
 
-// fingerOr is the finger as an event carries it: -1 for none.
+// fingerOr is the finger, 0 for none.
 func (d *drag) fingerOr() int {
 	if d.finger == nil {
-		return -1
+		return 0
 	}
 	return *d.finger
 }

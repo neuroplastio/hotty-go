@@ -602,7 +602,7 @@ func eventView(e Event) map[string]any {
 	}
 	view["button"] = e.Button
 	view["pointer"] = e.Pointer
-	if e.Finger >= 0 {
+	if e.HasFinger {
 		view["finger"] = e.Finger
 	}
 	view["cut"] = e.Cut
