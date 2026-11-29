@@ -123,7 +123,7 @@ type Term struct {
 	native   bool
 	caps     hotty.Caps
 	pointer  string // the kind of the last pointer event, "" before one
-	lateOpen bool // a late answer may still come (Late)
+	lateOpen bool   // a late answer may still come (Late)
 
 	// The input: a goroutine reads In and routes each event to the first
 	// tap that takes it, else to queue, for Events.
