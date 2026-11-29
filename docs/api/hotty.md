@@ -1452,9 +1452,10 @@ type Event struct {
 	Pointer string
 	// Finger is a touch's drag's finger, in its dragstart, drag and
 	// dragend: the lowest number no finger down held when it touched, so 0
-	// for the first (SPEC §9.1). Nil for a mouse's or a pen's drag. A
-	// program pairs a drag's events by Surface and Finger.
-	Finger *int
+	// for the first (SPEC §9.1). -1 for a mouse's or a pen's drag, for
+	// every other event, and in a 0.9 session. A program pairs a drag's
+	// events by Surface and Finger.
+	Finger int
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
 	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
@@ -1602,13 +1603,16 @@ Msgsize returns an upper bound estimate of the number of bytes occupied by the s
 
 ```go
 type Gesture struct {
-	// C and R are the surface's cell under the fingers' centre, counted as
-	// a drag's are, on past its edges: in a gesturestart where the fingers
-	// were when the second touched, after it where the centre is now.
-	C, R int
+	// Col and Row are the surface's cell under the fingers' centre,
+	// counted as a drag's are, on past its edges: in a gesturestart where
+	// the fingers were when the second touched, after it where the centre
+	// is now.
+	Col, Row int
 	// X and Y are the centre's step in the element, for an element with
-	// data-steps; nil where the detail has none.
-	X, Y *int
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
 	// Angle how far they have turned since, in degrees, clockwise, counted
 	// on past a whole turn: 1 and 0 in a gesturestart.
@@ -2601,12 +2605,14 @@ type Wheel struct {
 	// DX and DY are the CSS pixels the wheel would have scrolled, positive
 	// to the right and down, summed over a frame.
 	DX, DY float64
-	// C and R are the surface's cell under the pointer, counted as a
+	// Col and Row are the surface's cell under the pointer, counted as a
 	// drag's are.
-	C, R int
+	Col, Row int
 	// X and Y are the pointer's step in the element, for an element with
-	// data-steps; nil where the detail has none.
-	X, Y *int
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
 	// Precise is true where the device scrolls by pixels, a touchpad or a
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.

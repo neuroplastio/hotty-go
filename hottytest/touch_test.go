@@ -138,8 +138,7 @@ func TestGesture(t *testing.T) {
 	}
 	sent(h)
 	h.UsePointer(hotty.PointerTouch)
-	x := 20
-	if err := h.GestureStart("g", "in", hotty.Gesture{C: 5, R: 1, X: &x, Scale: 3, Fingers: 2}, "ctrl"); err != nil {
+	if err := h.GestureStart("g", "in", hotty.Gesture{Col: 5, Row: 1, X: 20, Scale: 3, Fingers: 2}, "ctrl"); err != nil {
 		t.Fatal(err)
 	}
 	expect(t, sent(h), `ev dragend t= {"c":2,"cut":true,"finger":0,"r":1,"x":0,"y":0}`,
@@ -151,10 +150,9 @@ func TestGesture(t *testing.T) {
 		t.Errorf("a second gesture: %v", err)
 	}
 	sent(h)
-	one := 1
-	_ = h.GestureChange(hotty.Gesture{C: 6, R: 1, Y: &one, Scale: 1.5, Angle: -22.5, Fingers: 3})
-	_ = h.GestureChange(hotty.Gesture{C: 6, R: 1, Y: &one, Scale: 1.5, Angle: -22.5, Fingers: 3})
-	_ = h.GestureEnd(hotty.Gesture{C: 6, R: 1, Scale: 0.5, Angle: 540, Fingers: 2})
+	_ = h.GestureChange(hotty.Gesture{Col: 6, Row: 1, Y: 1, Scale: 1.5, Angle: -22.5, Fingers: 3})
+	_ = h.GestureChange(hotty.Gesture{Col: 6, Row: 1, Y: 1, Scale: 1.5, Angle: -22.5, Fingers: 3})
+	_ = h.GestureEnd(hotty.Gesture{Col: 6, Row: 1, Scale: 0.5, Angle: 540, Fingers: 2})
 	expect(t, sent(h), `ev gesture t=map {"angle":-22.5,"c":6,"fingers":3,"r":1,"scale":1.5,"x":0,"y":1}`,
 		`ev gestureend t=map {"angle":540,"c":6,"fingers":2,"r":1,"scale":0.5,"x":0,"y":0}`)
 	if err := h.GestureChange(hotty.Gesture{}); !errors.Is(err, ErrNoDrag) {
@@ -165,7 +163,7 @@ func TestGesture(t *testing.T) {
 	}
 	// A touchpad's pinch is the mouse's; a new document ends it.
 	h.UsePointer(hotty.PointerMouse)
-	_ = h.GestureStart("g", "map", hotty.Gesture{C: 1, R: 0, Fingers: 2})
+	_ = h.GestureStart("g", "map", hotty.Gesture{Col: 1, Row: 0, Fingers: 2})
 	send(h, hotty.Doc("g", `<p>new</p>`))
 	expect(t, sent(h), `ev pointer t= {"pointer":"mouse"}`, `ev gesturestart t=map {"c":1,"fingers":2,"pointer":"mouse","r":0,"x":0,"y":0}`,
 		`ev gestureend t=map {"angle":0,"c":1,"fingers":2,"r":0,"scale":1,"x":0,"y":0}`)
@@ -191,8 +189,7 @@ func TestGesture(t *testing.T) {
 // steps; elsewhere, and in a 0.9 session, it is the terminal's (SPEC §9.9).
 func TestWheel(t *testing.T) {
 	h := shown(t, "w", `<div id=cv data-on=wheel data-steps="0 4"><p id=in>in</p></div><p id=n>n</p><div data-on=wheel><p id=anon>a</p></div>`)
-	y := 9
-	if err := h.Wheel("w", "in", hotty.Wheel{DY: -40.5, C: 3, R: 0, Y: &y, Precise: true}, "ctrl"); err != nil {
+	if err := h.Wheel("w", "in", hotty.Wheel{DY: -40.5, Col: 3, Row: 0, Y: 9, Precise: true}, "ctrl"); err != nil {
 		t.Fatal(err)
 	}
 	_ = h.Wheel("w", "cv", hotty.Wheel{DX: 8})

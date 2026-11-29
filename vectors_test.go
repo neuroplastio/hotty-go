@@ -602,13 +602,15 @@ func eventView(e Event) map[string]any {
 	}
 	view["button"] = e.Button
 	view["pointer"] = e.Pointer
-	view["finger"] = e.Finger
+	if e.Finger >= 0 {
+		view["finger"] = e.Finger
+	}
 	view["cut"] = e.Cut
 	if g := e.Gesture; g != nil {
-		view["gesture"] = map[string]any{"c": g.C, "r": g.R, "x": g.X, "y": g.Y, "scale": g.Scale, "angle": g.Angle, "fingers": g.Fingers}
+		view["gesture"] = map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "angle": g.Angle, "fingers": g.Fingers}
 	}
 	if w := e.Wheel; w != nil {
-		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.C, "r": w.R, "x": w.X, "y": w.Y, "precise": w.Precise}
+		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
 	}
 	if e.C != nil {
 		view["c"] = *e.C

@@ -122,9 +122,10 @@ type Event struct {
 	Pointer string
 	// Finger is a touch's drag's finger, in its dragstart, drag and
 	// dragend: the lowest number no finger down held when it touched, so 0
-	// for the first (SPEC §9.1). Nil for a mouse's or a pen's drag. A
-	// program pairs a drag's events by Surface and Finger.
-	Finger *int
+	// for the first (SPEC §9.1). -1 for a mouse's or a pen's drag, for
+	// every other event, and in a 0.9 session. A program pairs a drag's
+	// events by Surface and Finger.
+	Finger int
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
 	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
@@ -249,13 +250,16 @@ type Drag struct {
 // step: a program applies Scale about the centre where the gesture began,
 // Angle, and the centre's move, to the view it had at the start.
 type Gesture struct {
-	// C and R are the surface's cell under the fingers' centre, counted as
-	// a drag's are, on past its edges: in a gesturestart where the fingers
-	// were when the second touched, after it where the centre is now.
-	C, R int
+	// Col and Row are the surface's cell under the fingers' centre,
+	// counted as a drag's are, on past its edges: in a gesturestart where
+	// the fingers were when the second touched, after it where the centre
+	// is now.
+	Col, Row int
 	// X and Y are the centre's step in the element, for an element with
-	// data-steps; nil where the detail has none.
-	X, Y *int
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
 	// Angle how far they have turned since, in degrees, clockwise, counted
 	// on past a whole turn: 1 and 0 in a gesturestart.
@@ -271,12 +275,14 @@ type Wheel struct {
 	// DX and DY are the CSS pixels the wheel would have scrolled, positive
 	// to the right and down, summed over a frame.
 	DX, DY float64
-	// C and R are the surface's cell under the pointer, counted as a
+	// Col and Row are the surface's cell under the pointer, counted as a
 	// drag's are.
-	C, R int
+	Col, Row int
 	// X and Y are the pointer's step in the element, for an element with
-	// data-steps; nil where the detail has none.
-	X, Y *int
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
 	// Precise is true where the device scrolls by pixels, a touchpad or a
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.
@@ -289,7 +295,7 @@ func EventOf(m Message) (Event, bool) {
 	if Get(m.Control, "a") != "ev" {
 		return Event{}, false
 	}
-	e := Event{Surface: Get(m.Control, "s"), Kind: Get(m.Control, "e"), Target: Get(m.Control, "t")}
+	e := Event{Surface: Get(m.Control, "s"), Kind: Get(m.Control, "e"), Target: Get(m.Control, "t"), Finger: -1}
 	if len(m.Payload) > 0 {
 		e.Detail = m.Payload
 		readDetail(&e)
@@ -383,13 +389,15 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Mods, e.Pointer = d.Mods, d.Pointer
 			if d.C != nil && d.R != nil {
-				e.Gesture = &Gesture{C: *d.C, R: *d.R, X: d.X, Y: d.Y, Scale: 1, Fingers: d.Fingers}
+				e.Gesture = &Gesture{Col: *d.C, Row: *d.R, Scale: 1, Fingers: d.Fingers}
+				e.Gesture.X, e.Gesture.Y, e.Gesture.HasX, e.Gesture.HasY = stepsOf(d.X, d.Y)
 			}
 		}
 	case EventGesture, EventGestureEnd:
 		var d gestureDetail
 		if decodeBody(b, &d) && d.C != nil && d.R != nil {
-			e.Gesture = &Gesture{C: *d.C, R: *d.R, X: d.X, Y: d.Y, Scale: 1, Fingers: d.Fingers}
+			e.Gesture = &Gesture{Col: *d.C, Row: *d.R, Scale: 1, Fingers: d.Fingers}
+			e.Gesture.X, e.Gesture.Y, e.Gesture.HasX, e.Gesture.HasY = stepsOf(d.X, d.Y)
 			if d.Scale != nil {
 				e.Gesture.Scale = *d.Scale
 			}
@@ -402,7 +410,8 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Mods, e.Pointer = d.Mods, d.Pointer
 			if d.C != nil && d.R != nil {
-				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, C: *d.C, R: *d.R, X: d.X, Y: d.Y, Precise: d.Precise}
+				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, Col: *d.C, Row: *d.R, Precise: d.Precise}
+				e.Wheel.X, e.Wheel.Y, e.Wheel.HasX, e.Wheel.HasY = stepsOf(d.X, d.Y)
 			}
 		}
 	case EventPointer:
@@ -451,8 +460,30 @@ func readPointerCell(e *Event, c, r *int) {
 	}
 }
 
+// stepsOf is a detail's x and y as steps, each with whether it came.
+func stepsOf(x, y *int) (sx, sy int, hasX, hasY bool) {
+	if x != nil {
+		sx, hasX = *x, true
+	}
+	if y != nil {
+		sy, hasY = *y, true
+	}
+	return sx, sy, hasX, hasY
+}
+
+// stepOf is a step for a detail: nil when it has none.
+func stepOf(v int, has bool) *int {
+	if !has {
+		return nil
+	}
+	return &v
+}
+
 func readDrag(e *Event, d dragDetail) {
-	e.Drag, e.Mods, e.Finger = &Drag{Col: d.C, Row: d.R}, d.Mods, d.Finger
+	e.Drag, e.Mods = &Drag{Col: d.C, Row: d.R}, d.Mods
+	if d.Finger != nil {
+		e.Finger = *d.Finger
+	}
 	if d.X != nil {
 		e.Drag.X, e.Drag.HasX = *d.X, true
 	}
@@ -558,7 +589,7 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		g := e.Drag
-		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods, Finger: e.Finger}
+		dd := dragDetail{C: g.Col, R: g.Row, Mods: e.Mods, Finger: stepOf(e.Finger, e.Finger >= 0)}
 		if g.HasX {
 			dd.X = &g.X
 		}
@@ -585,16 +616,16 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		if e.Kind == EventGestureStart {
-			d = &gestureStartDetail{C: &g.C, R: &g.R, X: g.X, Y: g.Y, Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
+			d = &gestureStartDetail{C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
 		} else {
-			d = &gestureDetail{Scale: &g.Scale, Angle: &g.Angle, C: &g.C, R: &g.R, X: g.X, Y: g.Y, Fingers: g.Fingers}
+			d = &gestureDetail{Scale: &g.Scale, Angle: &g.Angle, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
 		}
 	case EventWheel:
 		w := e.Wheel
 		if w == nil {
 			return nil
 		}
-		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.C, R: &w.R, X: w.X, Y: w.Y, Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
+		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil

@@ -131,9 +131,9 @@ func (p *vectorPointer) wheel(t *testing.T, i int, h *Host, at pointerLocation, 
 		t.Fatalf("step %d: a wheel by %v", i, st.By)
 	}
 	cell := h.caps.CellCSS
-	w := hotty.Wheel{DX: st.By[0] * cell.W, DY: st.By[1] * cell.H, C: at.Col, R: at.Row, Precise: st.Precise}
+	w := hotty.Wheel{DX: st.By[0] * cell.W, DY: st.By[1] * cell.H, Col: at.Col, Row: at.Row, Precise: st.Precise}
 	if at.step != nil {
-		w.X, w.Y = &at.step[0], &at.step[1]
+		w.X, w.Y = at.step[0], at.step[1]
 	}
 	terminal := h.wheelAt(at, w, st.Keys) != nil
 	if st.Term != nil && terminal != *st.Term {

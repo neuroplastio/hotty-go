@@ -184,7 +184,7 @@ type gesture struct {
 // the test uses (UsePointer): PointerTouch for two fingers or more,
 // PointerMouse for a touchpad's pinch. g says where the fingers' centre is:
 // its cell, its step on an element with data-steps (each axis it counts,
-// clamped; nil is 0), and the fingers down; its Scale and Angle are the
+// clamped, whatever HasX and HasY say), and the fingers down; its Scale and Angle are the
 // start's, 1 and 0, whatever g says. It sends gesturestart with the
 // modifier keys held, after a dragend with cut for each finger's drag on
 // the surface, which the gesture takes over.
@@ -250,7 +250,7 @@ func (h *Host) GestureChange(g hotty.Gesture) error {
 		return ErrNoDrag
 	}
 	g = gs.place(g)
-	if sameGesture(g, gs.last) {
+	if g == gs.last {
 		return nil
 	}
 	gs.last = g
@@ -276,7 +276,7 @@ func (h *Host) GestureEnd(g hotty.Gesture) error {
 // place is g with its steps where the element counts them, clamped, and
 // none along an axis it does not count.
 func (gs *gesture) place(g hotty.Gesture) hotty.Gesture {
-	g.X, g.Y = placeSteps(gs.n, g.X, g.Y)
+	g.X, g.Y, g.HasX, g.HasY = placeSteps(gs.n, g.X, g.Y)
 	return g
 }
 
@@ -284,25 +284,18 @@ func (h *Host) sendGesture(gs *gesture, kind string, g hotty.Gesture) {
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: gs.s.name, Target: gs.id, Kind: kind, Gesture: &g}))
 }
 
-func sameGesture(a, b hotty.Gesture) bool {
-	eq := func(p, q *int) bool { return p == nil && q == nil || p != nil && q != nil && *p == *q }
-	return a.C == b.C && a.R == b.R && eq(a.X, b.X) && eq(a.Y, b.Y) && a.Scale == b.Scale && a.Angle == b.Angle && a.Fingers == b.Fingers
-}
-
-// placeSteps are the steps x and y within counts n: clamped where n counts
-// the axis (nil is 0), none where it does not.
-func placeSteps(n [2]int, x, y *int) (*int, *int) {
-	at := func(count int, v *int) *int {
+// placeSteps are the steps x and y within counts n, each with whether it
+// is sent: clamped where n counts the axis, none where it does not.
+func placeSteps(n [2]int, x, y int) (sx, sy int, hasX, hasY bool) {
+	at := func(count, v int) (int, bool) {
 		if count <= 0 {
-			return nil
+			return 0, false
 		}
-		k := 0
-		if v != nil {
-			k = min(max(*v, 0), count)
-		}
-		return &k
+		return min(max(v, 0), count), true
 	}
-	return at(n[0], x), at(n[1], y)
+	sx, hasX = at(n[0], x)
+	sy, hasY = at(n[1], y)
+	return sx, sy, hasX, hasY
 }
 
 // --- the wheel (SPEC §9.9) --------------------------------------------------------
@@ -350,7 +343,7 @@ func (h *Host) wheelAt(at pointerLocation, w hotty.Wheel, keys []string) error {
 	if wid == "" {
 		return ErrNoReport
 	}
-	w.X, w.Y = placeSteps(steps(on), w.X, w.Y)
+	w.X, w.Y, w.HasX, w.HasY = placeSteps(steps(on), w.X, w.Y)
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: at.surface.name, Target: wid, Kind: hotty.EventWheel, Mods: modBits(keys),
 		Pointer: hotty.PointerMouse, Wheel: &w}))
 	return nil
