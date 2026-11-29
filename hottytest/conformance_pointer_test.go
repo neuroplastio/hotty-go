@@ -3,6 +3,9 @@ package hottytest
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
@@ -50,6 +53,8 @@ var pointerHits = map[int]cellHits{
 	171: {{Col: 1, Row: 0}: "row"},
 	181: {{Col: 20, Row: 3}: ""},
 	182: hoverHits,
+	202: {{Col: 3, Row: 1}: ""},
+	211: {{Col: 3, Row: 0}: "cv", {Col: 3, Row: 2}: "n"},
 }
 
 type vectorPointer struct {
@@ -105,6 +110,9 @@ func (p *vectorPointer) step(t *testing.T, i int, h *Host, st vectorStep) {
 		h.pointerDown(at, st.Button, st.Keys)
 	case "up":
 		h.pointerUp(at, st.Button, p.clickCount(h, st), st.Keys)
+	case "wheel":
+		p.wheel(t, i, h, at, st)
+		return
 	default:
 		t.Fatalf("step %d: unknown pointer action %q", i, st.Pointer)
 	}
@@ -112,6 +120,73 @@ func (p *vectorPointer) step(t *testing.T, i int, h *Host, st vectorStep) {
 	if st.HasEvs {
 		checkEvents(t, fmt.Sprintf("step %d (%s)", i, st.Pointer), events, st.Events, p.named)
 	}
+}
+
+// wheel turns the wheel by a step's cells, in CSS pixels at the host's
+// cell size, and checks where it went and what it made: a wheel's pixels
+// are written in cells (conformance/README.md, Pointer).
+func (p *vectorPointer) wheel(t *testing.T, i int, h *Host, at pointerLocation, st vectorStep) {
+	t.Helper()
+	if len(st.By) != 2 {
+		t.Fatalf("step %d: a wheel by %v", i, st.By)
+	}
+	cell := h.caps.CellCSS
+	w := hotty.Wheel{DX: st.By[0] * cell.W, DY: st.By[1] * cell.H, C: at.Col, R: at.Row, Precise: st.Precise}
+	if at.step != nil {
+		w.X, w.Y = &at.step[0], &at.step[1]
+	}
+	terminal := h.wheelAt(at, w, st.Keys) != nil
+	if st.Term != nil && terminal != *st.Term {
+		t.Errorf("step %d (wheel): reached the terminal %v, want %v", i, terminal, *st.Term)
+	}
+	if st.HasEvs {
+		want := slices.Clone(st.Events)
+		for j := range want {
+			want[j].Detail = inPixels(t, want[j].Detail, cell)
+		}
+		checkEvents(t, fmt.Sprintf("step %d (wheel)", i), h.sentEvents(), want, p.named)
+	}
+}
+
+// inPixels is a wheel's detail with its dx and dy, written in cells, in
+// CSS pixels at a cell's size.
+func inPixels(t *testing.T, detail json.RawMessage, cell hotty.Size) json.RawMessage {
+	t.Helper()
+	m, ok := fromJSON(detail).(map[string]any)
+	if !ok {
+		return detail
+	}
+	out := map[string]json.RawMessage{}
+	for k, v := range m {
+		switch f, isFloat := v.(float64); {
+		case isFloat && k == "dx":
+			out[k] = floatJSON(f * cell.W)
+		case isFloat && k == "dy":
+			out[k] = floatJSON(f * cell.H)
+		case isFloat:
+			out[k] = floatJSON(f)
+		default:
+			b, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[k] = b
+		}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// floatJSON writes f with a fraction, so that it reads back as a float.
+func floatJSON(f float64) json.RawMessage {
+	s := strconv.FormatFloat(f, 'f', -1, 64)
+	if !strings.ContainsAny(s, ".eE") {
+		s += ".0"
+	}
+	return json.RawMessage(s)
 }
 
 func (p *vectorPointer) clickCount(h *Host, st vectorStep) int {
@@ -168,6 +243,11 @@ func (p *vectorPointer) location(t *testing.T, h *Host) pointerLocation {
 		case "col":
 			at.step = &[2]int{2, 0}
 		}
+	}
+	// And a canvas two rows high in four steps down, its first row's
+	// centre at the first step.
+	if p.fixture == 211 && at.id() == "cv" {
+		at.step = &[2]int{0, 1}
 	}
 	if at.element == nil && p.target != "" {
 		t.Fatalf("fixture %d: missing pointer target %q", p.fixture, p.target)

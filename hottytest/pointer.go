@@ -2,6 +2,9 @@ package hottytest
 
 import (
 	"errors"
+	"maps"
+	"slices"
+
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
@@ -17,6 +20,7 @@ type pointerGesture struct {
 	aux, click *html.Node
 	mods       int
 	alt        bool
+	kind       string // the kind of pointer that pressed
 }
 
 type pointerLocation struct {
@@ -30,16 +34,32 @@ func (h *Host) pointerHeld() bool {
 	return len(h.pointer.down) != 0 || h.drag != nil
 }
 
+// cancelPointer ends what the pointer and the fingers do on s, its
+// placement gone or its document new (SPEC §9.1, §9.8): each drag of it is
+// cut, and its gesture ends, reported when report.
 func (h *Host) cancelPointer(s *Surface, report bool) {
 	if h.pointer.start.surface == s {
 		h.pointer.start = pointerLocation{}
 		h.pointer.aux, h.pointer.click = nil, nil
 	}
-	if h.drag != nil && h.drag.s == s {
+	drags := []*drag{h.drag}
+	for _, f := range slices.Sorted(maps.Keys(h.fingers)) {
+		drags = append(drags, h.fingers[f])
+	}
+	for _, d := range drags {
+		if d == nil || d.s != s {
+			continue
+		}
 		if report {
-			h.cutDrag()
+			h.cutDrag(d)
 		} else {
-			h.drag = nil
+			h.dropDrag(d)
+		}
+	}
+	if g := h.gesture; g != nil && g.s == s {
+		h.gesture = nil
+		if report {
+			h.sendGesture(g, hotty.EventGestureEnd, g.last)
 		}
 	}
 }
@@ -60,6 +80,8 @@ func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string)
 
 func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
 	p := &h.pointer
+	kind := h.pointerKind()
+	h.pointed(kind)
 	if h.pointerHeld() {
 		if p.down == nil {
 			p.down = make(map[int]bool)
@@ -68,7 +90,7 @@ func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
 		p.down[button] = true
 		return
 	}
-	*p = pointerGesture{down: map[int]bool{button: true}, button: button, start: at, mods: modBits(keys)}
+	*p = pointerGesture{down: map[int]bool{button: true}, button: button, start: at, mods: modBits(keys), kind: kind}
 	p.alt = h.alt1(keys)
 	s, el := at.surface, at.element
 	if p.alt {
@@ -86,10 +108,10 @@ func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
 			return
 		}
 		if s.press {
-			h.pressAt(s, el, p.mods)
+			h.pressAt(s, el, p.mods, kind)
 		}
 		p.click = closest(el, reportsClick)
-		h.startDrag(s, closest(el, listens("drag")), button, at.Col, at.Row, 0, 0, p.mods)
+		h.drag = h.startDrag(s, closest(el, listens("drag")), button, at.Col, at.Row, 0, 0, p.mods, kind, nil)
 		h.pointerFocus(s, el)
 		return
 	}
@@ -98,7 +120,7 @@ func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
 	}
 	p.aux = h.auxTarget(el, button)
 	if button == hotty.ButtonSecondary && p.aux == nil {
-		h.contextMenuAt(at, p.mods)
+		h.contextMenuAt(at, p.mods, kind)
 	}
 }
 
@@ -131,7 +153,7 @@ func (h *Host) pointerMove(at pointerLocation, pastSlop bool, keys []string) {
 		if p.start.step != nil {
 			step = *p.start.step
 		}
-		h.startDrag(p.start.surface, p.aux, p.button, p.start.Col, p.start.Row, step[0], step[1], p.mods)
+		h.drag = h.startDrag(p.start.surface, p.aux, p.button, p.start.Col, p.start.Row, step[0], step[1], p.mods, p.kind, nil)
 		if d := h.drag; d != nil {
 			p.aux = nil
 			h.movePointerDrag(at, d, keys)
@@ -141,7 +163,7 @@ func (h *Host) pointerMove(at pointerLocation, pastSlop bool, keys []string) {
 
 func (h *Host) movePointerDrag(at pointerLocation, d *drag, keys []string) {
 	x, y, tx, ty := at.dragSteps(d)
-	_ = h.dragMove(dragTarget(at, d.s), at.Col, at.Row, x, y, tx, ty, keys)
+	_ = h.dragMove(d, dragTarget(at, d.s), at.Col, at.Row, x, y, tx, ty, keys)
 }
 
 func (at pointerLocation) dragSteps(d *drag) (x, y, tx, ty int) {
@@ -181,7 +203,7 @@ func (h *Host) pointerUp(at pointerLocation, button, count int, keys []string) {
 		case h.drag != nil:
 			d := h.drag
 			x, y, tx, ty := at.dragSteps(d)
-			_ = h.finishDrag(dragTarget(at, d.s), at.Col, at.Row, x, y, tx, ty, count, keys)
+			_ = h.finishDrag(d, dragTarget(at, d.s), at.Col, at.Row, x, y, tx, ty, count, keys)
 		case at.surface == nil || at.surface != p.start.surface:
 		case p.aux != nil:
 			if p.aux == h.auxTarget(at.element, button) {
@@ -193,7 +215,7 @@ func (h *Host) pointerUp(at pointerLocation, button, count int, keys []string) {
 					h.opened = append(h.opened, u)
 				}
 			} else {
-				_ = h.reportClick(at.surface, p.click, count, modBits(keys))
+				_ = h.reportClick(at.surface, p.click, count, modBits(keys), p.kind)
 			}
 		}
 		p.button = -1
@@ -244,9 +266,9 @@ func (h *Host) pointerTarget(surface, id string, c, r int) (pointerLocation, err
 	return at, err
 }
 
-// ContextMenu plays a secondary-button menu gesture at cell c, r.
-// An 0.8 session reports a press with ButtonSecondary. Key plays the
-// menu-key gesture.
+// ContextMenu plays a secondary-button menu gesture at cell c, r, by the
+// pointer the test uses (UsePointer): a mouse's secondary button, a pen's
+// barrel, a touch's long press. Key plays the menu-key gesture.
 func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -254,28 +276,21 @@ func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error {
 	if err != nil {
 		return err
 	}
+	h.pointed(h.pointerKind())
 	if at.surface != nil && !h.pointerHeld() && !h.alt1(keys) && modBits(keys)&hotty.ModShift == 0 {
-		h.contextMenuAt(at, modBits(keys))
+		h.contextMenuAt(at, modBits(keys), h.pointerKind())
 	}
 	return nil
 }
 
-func (h *Host) contextMenuAt(at pointerLocation, mods int) {
-	kind, button := hotty.EventContextMenu, hotty.ButtonPrimary
-	var n *html.Node
-	if h.version == "0.8" {
-		n = closest(at.element, listens("secondary"))
-		kind, button = hotty.EventPress, hotty.ButtonSecondary
-	} else if n = closest(at.element, secondaryTarget); n != nil {
-		if takesRightButton(n) || !listens("contextmenu")(n) {
-			return
-		}
+func (h *Host) contextMenuAt(at pointerLocation, mods int, kind string) {
+	n := closest(at.element, secondaryTarget)
+	if n == nil || takesRightButton(n) || !listens("contextmenu")(n) {
+		return
 	}
-	if n != nil {
-		id, _ := attr(n, "id")
-		h.send(hotty.EncodeEvent(hotty.Event{Surface: at.surface.name, Target: id, Kind: kind, Button: button,
-			At: &at.Cell, Mods: mods}))
-	}
+	id, _ := attr(n, "id")
+	h.send(hotty.EncodeEvent(hotty.Event{Surface: at.surface.name, Target: id, Kind: hotty.EventContextMenu,
+		At: &at.Cell, Mods: mods, Pointer: h.kindOf(kind)}))
 }
 
 // AuxClick plays another button's press and release at the same location.
@@ -287,6 +302,7 @@ func (h *Host) AuxClick(surface, id string, button, c, r int, keys ...string) er
 	if err != nil {
 		return err
 	}
+	h.pointed(h.pointerKind())
 	if at.surface == nil || h.pointerHeld() || h.alt1(keys) || modBits(keys)&hotty.ModShift != 0 {
 		return nil
 	}
@@ -318,7 +334,7 @@ func secondaryTarget(n *html.Node) bool {
 }
 
 func (h *Host) auxTarget(el *html.Node, button int) *html.Node {
-	if h.version == "0.8" || button <= hotty.ButtonPrimary || button == 5 {
+	if button <= hotty.ButtonPrimary || button == 5 {
 		return nil
 	}
 	if button == hotty.ButtonSecondary {

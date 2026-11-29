@@ -148,7 +148,7 @@ func TestEventsWhileRequesting(t *testing.T) {
 		t.Fatalf("Request: %+v %v", r, err)
 	}
 	var got []string
-	for len(got) < 4 {
+	for len(got) < 5 {
 		select {
 		case ev := <-evs:
 			switch ev := ev.(type) {
@@ -162,7 +162,7 @@ func TestEventsWhileRequesting(t *testing.T) {
 			t.Fatalf("events so far: %v", got)
 		}
 	}
-	if strings.Join(got, ", ") != "key a, focus go, click go, blur " {
+	if strings.Join(got, ", ") != "key a, pointer , focus go, click go, blur " {
 		t.Errorf("events: %v", got)
 	}
 }

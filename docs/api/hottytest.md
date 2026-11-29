@@ -22,13 +22,13 @@ h.Click("tool-card", "retry")                 // what the user does
 h.Key("Tab")                                  // keys, as SPEC §10.2 has a host take them
 ```
 
-The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.9 and 0.8 (HOST.md §5). It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenu, AuxClick, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
+The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.10 and 0.9 (HOST.md §5): a 0.9 session hears no pointer event and no kind, finger or cut, and reads no gesture or wheel in data-on. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenu, AuxClick, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
 
 A placement made on the alternate screen goes with it, and so does its surface (SPEC §5.4). A full reset (RIS) deletes every surface.
 
 It keeps each control's rev and each text field's selection, focused or not, as a=field reads them (SPEC §6.4; Surface.Rev, Surface.Selection), takes a=field as a host does, and sends the rev in input and change and the selection in input and caret (data-on~=caret). Its text fields keep no history of their edits: it does not claim the undo feature.
 
-It keeps the touch areas the program names (a=touch, SPEC §9.6) for each screen, as a host does, and checks them as one does (TouchAreas); no finger reaches them.
+It keeps the touch areas the program names (a=touch, SPEC §9.6) for each screen, as a host does, and checks them as one does (TouchAreas); no finger reaches them. On surfaces it plays the kind of pointer the user points with (UsePointer, and the pointer event a query asks for), each finger's drag (TouchDragStart), a gesture (GestureStart) and the wheel over an element that takes it (Wheel), with the cells and steps the test gives (SPEC §9, §9.1, §9.8, §9.9).
 
 It also answers the queries terminals answer: Primary Device Attributes, the cursor's position, the background colour, and, when asked to (KittyGraphics), the kitty graphics query. It keeps the cells the program printed, as rows (Screen) and as the lines it wrote (Lines), and where it left the cursor (Cursor).
 
@@ -79,6 +79,9 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Events() []hotty.Event`](#Host.Events)
   - [`func (h *Host) Fill(surface, id, text string) error`](#Host.Fill)
   - [`func (h *Host) Forget()`](#Host.Forget)
+  - [`func (h *Host) GestureChange(g hotty.Gesture) error`](#Host.GestureChange)
+  - [`func (h *Host) GestureEnd(g hotty.Gesture) error`](#Host.GestureEnd)
+  - [`func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string) error`](#Host.GestureStart)
   - [`func (h *Host) Hover(surface, id string, c, r int) error`](#Host.Hover)
   - [`func (h *Host) Invalid() int`](#Host.Invalid)
   - [`func (h *Host) Key(key string) (used bool)`](#Host.Key)
@@ -102,8 +105,16 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Surfaces() []*Surface`](#Host.Surfaces)
   - [`func (h *Host) TermSize() (cols, rows int)`](#Host.TermSize)
   - [`func (h *Host) TouchAreas() []hotty.TouchArea`](#Host.TouchAreas)
+  - [`func (h *Host) TouchDragEnd(finger int, id string, c, r int, keys ...string) error`](#Host.TouchDragEnd)
+  - [`func (h *Host) TouchDragMove(finger int, id string, c, r int, keys ...string) error`](#Host.TouchDragMove)
+  - [`func (h *Host) TouchDragMoveStep(finger int, id string, c, r, x, y int, keys ...string) error`](#Host.TouchDragMoveStep)
+  - [`func (h *Host) TouchDragStart(surface, id string, c, r int, keys ...string) (int, error)`](#Host.TouchDragStart)
+  - [`func (h *Host) TouchDragStartStep(surface, id string, c, r, x, y int, keys ...string) (int, error)`](#Host.TouchDragStartStep)
   - [`func (h *Host) Type(keys string)`](#Host.Type)
   - [`func (h *Host) Unhover()`](#Host.Unhover)
+  - [`func (h *Host) UsePointer(kind string)`](#Host.UsePointer)
+  - [`func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error`](#Host.Wheel)
+  - [`func (h *Host) WheelCells()`](#Host.WheelCells)
   - [`func (h *Host) Write(p []byte) (int, error)`](#Host.Write)
 - [`type Option`](#Option)
   - [`func AutoRows(f func(s *Surface, cols int) int) Option`](#AutoRows)
@@ -323,7 +334,7 @@ Commands are the hotty messages the program sent, in order.
 func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error
 ```
 
-ContextMenu plays a secondary-button menu gesture at cell c, r. An 0.8 session reports a press with ButtonSecondary. Key plays the menu-key gesture.
+ContextMenu plays a secondary-button menu gesture at cell c, r, by the pointer the test uses (UsePointer): a mouse's secondary button, a pen's barrel, a touch's long press. Key plays the menu-key gesture.
 
 ### <a id="Host.Cursor"></a>func (*Host) Cursor
 
@@ -437,7 +448,7 @@ DragStartStep is DragStart on an element with data-steps (SPEC §9.1), with the 
 func (h *Host) Dragging() bool
 ```
 
-Dragging reports whether a drag is in progress.
+Dragging reports whether a drag is in progress, the mouse's or a finger's.
 
 ### <a id="Host.Emit"></a>func (*Host) Emit
 
@@ -478,6 +489,32 @@ func (h *Host) Forget()
 ```
 
 Forget drops every surface and resource behind the program's back, as a host does that restarts behind a relay: the program is not told, and finds out from the ENOENT its next placement gets. The screen stays as it is.
+
+### <a id="Host.GestureChange"></a>func (*Host) GestureChange
+
+```go
+func (h *Host) GestureChange(g hotty.Gesture) error
+```
+
+GestureChange reports the gesture's transform since its start, and where its centre and how many fingers are now (SPEC §9.8): a gesture event, unless nothing changed.
+
+### <a id="Host.GestureEnd"></a>func (*Host) GestureEnd
+
+```go
+func (h *Host) GestureEnd(g hotty.Gesture) error
+```
+
+GestureEnd ends the gesture, fewer than two fingers left or the touchpad's pinch over: gestureend with the transform at the end and the fingers that made it.
+
+### <a id="Host.GestureStart"></a>func (*Host) GestureStart
+
+```go
+func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string) error
+```
+
+GestureStart starts a gesture (SPEC §9.8) on the nearest element from the one with an id outward with gesture in its data-on, by the pointer the test uses (UsePointer): PointerTouch for two fingers or more, PointerMouse for a touchpad's pinch. g says where the fingers' centre is: its cell, its step on an element with data-steps (each axis it counts, clamped; nil is 0), and the fingers down; its Scale and Angle are the start's, 1 and 0, whatever g says. It sends gesturestart with the modifier keys held, after a dragend with cut for each finger's drag on the surface, which the gesture takes over.
+
+ErrNoReport, and no gesture, where no element with an id opts in, and in a 0.9 session, which reads no gesture in data-on; ErrDragging while a gesture is in progress.
 
 ### <a id="Host.Hover"></a>func (*Host) Hover
 
@@ -678,6 +715,48 @@ func (h *Host) TouchAreas() []hotty.TouchArea
 
 TouchAreas are the touch areas the program keeps on the screen it is on (a=touch, SPEC §9.6), in the order it listed them: nil when it has none. It sent none, or an a=touch with no areas, or they were the alternate screen's and the program left it, or a reset dropped them. An a=touch whose body is no map of areas is EINVAL, and leaves the areas as they were.
 
+### <a id="Host.TouchDragEnd"></a>func (*Host) TouchDragEnd
+
+```go
+func (h *Host) TouchDragEnd(finger int, id string, c, r int, keys ...string) error
+```
+
+TouchDragEnd lifts a finger that drags over the element with an id, or none, at its surface's cell c, r, as DragEnd releases the mouse's: a dragend, and the click of the element it began on where it ends there. The finger's number is free again.
+
+### <a id="Host.TouchDragMove"></a>func (*Host) TouchDragMove
+
+```go
+func (h *Host) TouchDragMove(finger int, id string, c, r int, keys ...string) error
+```
+
+TouchDragMove moves a finger's drag onto the element with an id, or none, at its surface's cell c, r, as DragMove does the mouse's.
+
+### <a id="Host.TouchDragMoveStep"></a>func (*Host) TouchDragMoveStep
+
+```go
+func (h *Host) TouchDragMoveStep(finger int, id string, c, r, x, y int, keys ...string) error
+```
+
+TouchDragMoveStep is TouchDragMove with the finger at step x, y of the element the drag began on (DragMoveStep).
+
+### <a id="Host.TouchDragStart"></a>func (*Host) TouchDragStart
+
+```go
+func (h *Host) TouchDragStart(surface, id string, c, r int, keys ...string) (int, error)
+```
+
+TouchDragStart touches the element with an id at the surface's cell c, r with a finger that drags it (SPEC §9.1), with the modifier keys held, and returns the finger: the lowest number no finger that drags holds. The touch is a press like any other, then dragstart from the nearest element from it outward with drag in its data-on, then the keyboard, as DragStart; each of its events carries the finger (Event.Finger), and the dragstart PointerTouch. Other fingers may drag at the same time, on this surface or another, each with its own number: TouchDragMove and TouchDragEnd name it.
+
+In a 0.9 session a finger that touches while another drags ends that drag instead, with a dragend with no t (SPEC §9.1 of 0.9), and drags nothing itself: ErrNoReport. The events there carry no finger.
+
+### <a id="Host.TouchDragStartStep"></a>func (*Host) TouchDragStartStep
+
+```go
+func (h *Host) TouchDragStartStep(surface, id string, c, r, x, y int, keys ...string) (int, error)
+```
+
+TouchDragStartStep is TouchDragStart on an element with data-steps, with the finger at step x, y of it (DragStartStep).
+
 ### <a id="Host.Type"></a>func (*Host) Type
 
 ```go
@@ -693,6 +772,32 @@ func (h *Host) Unhover()
 ```
 
 Unhover takes the pointer off the surface it is on: onto the cells, or out of the terminal's window. A placement made with Hover hears it is out.
+
+### <a id="Host.UsePointer"></a>func (*Host) UsePointer
+
+```go
+func (h *Host) UsePointer(kind string)
+```
+
+UsePointer says which kind of pointer the user points with from now on: hotty.PointerMouse, the default, hotty.PointerPen or hotty.PointerTouch, or a later kind. Clicks, presses, context menus and drags carry it (Event.Pointer), and a program that queried hears a pointer event before what the next press, touch or wheel makes, where the kind is not the one it last heard of (SPEC §9). Touch drags carry PointerTouch and wheels PointerMouse whatever it is.
+
+### <a id="Host.Wheel"></a>func (*Host) Wheel
+
+```go
+func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error
+```
+
+Wheel turns the wheel, or scrolls a touchpad, over the element with an id (SPEC §9.9). w says how far, in CSS pixels, where the pointer is, its cell and its step on an element with data-steps (as GestureStart's), and whether the device scrolls by pixels. The nearest element from the one named outward with wheel in its data-on takes it: a wheel event with t, the modifier keys held, Ctrl included, and PointerMouse. This host sums nothing: one call is one frame's event.
+
+ErrNoReport, and no event, where no element with an id takes the wheel: it scrolls or goes on to the terminal (SPEC §5.3), as it does in a 0.9 session, which reads no wheel in data-on. On a detached surface, ErrDetached.
+
+### <a id="Host.WheelCells"></a>func (*Host) WheelCells
+
+```go
+func (h *Host) WheelCells()
+```
+
+WheelCells turns the wheel over the cells, outside every surface: the terminal's, which tells the program only the kind (SPEC §9).
 
 ### <a id="Host.Write"></a>func (*Host) Write
 

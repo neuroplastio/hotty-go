@@ -14,7 +14,9 @@
 // command as SPEC §3.6 has hosts do. It passes the hotty conformance
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
-// features it lacks. It speaks 0.9 and 0.8 (HOST.md §5). It lays nothing
+// features it lacks. It speaks 0.10 and 0.9 (HOST.md §5): a 0.9 session
+// hears no pointer event and no kind, finger or cut, and reads no gesture
+// or wheel in data-on. It lays nothing
 // out and draws no pixels: a placement with auto rows gets an estimate
 // (AutoRows), nothing in it scrolls, and a test says where in an element a
 // pointer is (ContextMenu, AuxClick, DragStartStep). A document change
@@ -32,7 +34,11 @@
 //
 // It keeps the touch areas the program names (a=touch, SPEC §9.6) for each
 // screen, as a host does, and checks them as one does (TouchAreas); no
-// finger reaches them.
+// finger reaches them. On surfaces it plays the kind of pointer the user
+// points with (UsePointer, and the pointer event a query asks for), each
+// finger's drag (TouchDragStart), a gesture (GestureStart) and the wheel
+// over an element that takes it (Wheel), with the cells and steps the test
+// gives (SPEC §9, §9.1, §9.8, §9.9).
 //
 // It also answers the queries terminals answer: Primary Device Attributes,
 // the cursor's position, the background colour, and, when asked to
@@ -257,14 +263,18 @@ type Host struct {
 	res      map[string]resource
 	keyboard *Surface // the surface that has the keyboard
 	pointer  pointerGesture
-	drag     *drag              // the drag in progress, if any (SPEC §9.1)
+	drag     *drag              // the mouse's or the pen's drag in progress, if any (SPEC §9.1)
+	fingers  map[int]*drag      // each finger's drag in progress, by its finger (SPEC §9.1)
+	gesture  *gesture           // the gesture in progress, if any (SPEC §9.8)
+	kind     string             // the kind of pointer the user points with (UsePointer): "" is the mouse
+	told     string             // the kind the program last heard of in a pointer event, "" for none (SPEC §9)
 	hovered  *Surface           // the surface the pointer is on (Hover), if any
 	menus    [2]*hotty.MenuTree // the program's menu (a=menu) on the main and the alternate screen, if any
 	shown    bool               // the program shows a level of it (a=menu:show=1)
 	menuSeq  []string           // the keys of the level shown
 	heard    hotty.Caps         // the capabilities the program last heard (SPEC §4)
 	queried  bool               // the program has asked, so it hears of changes
-	version  string             // the session's version, the one the last query was answered in (SPEC §4), or "" before one
+	version  string             // the session's version, the one the last query was answered in (SPEC §4), or "" before one, which is Version
 	faultOp  int                // the index of the op a delta failed at, or -1
 	prefix   *Surface           // the surface whose keys all reach the program, while it has the keyboard (SPEC §10.5)
 	alt      bool               // the alternate screen is on
@@ -507,6 +517,7 @@ func (h *Host) reset() {
 	h.surfaces = map[string]*Surface{}
 	h.res = map[string]resource{}
 	h.keyboard, h.hovered, h.drag, h.prefix = nil, nil, nil, nil
+	h.fingers, h.gesture = nil, nil
 	h.pointer = pointerGesture{}
 	h.held = nil
 	h.menus, h.shown = [2]*hotty.MenuTree{}, false
@@ -651,7 +662,7 @@ func (h *Host) command(m hotty.Message) {
 		// No layout, so no target; an empty msgpack map still decodes.
 		h.send(hotty.ReplyOK(n, s, a, nil, []byte{0x80}))
 	case a == "q":
-		h.heard, h.queried = h.caps, true
+		h.heard, h.queried, h.told = h.caps, true, ""
 		h.version, _ = hotty.SharedVersion(m.Control)
 		h.send(hotty.ReplyQuery(m.Control, h.caps))
 	default:
@@ -1169,10 +1180,11 @@ func (h *Host) Click(surface, id string, keys ...string) error {
 	if err != nil {
 		return err
 	}
+	h.pointed(h.pointerKind())
 	if h.alt1(keys) {
 		return nil
 	}
-	return h.click(s, el, true, 1, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 1, modBits(keys))
 }
 
 // DoubleClick clicks an element twice, as a double click does: Click,
@@ -1192,13 +1204,14 @@ func (h *Host) DoubleClick(surface, id string, keys ...string) error {
 	if err != nil {
 		return err
 	}
+	h.pointed(h.pointerKind())
 	if h.alt1(keys) {
 		return nil
 	}
-	if err := h.click(s, el, true, 1, modBits(keys)); err != nil {
+	if err := h.click(s, el, h.pointerKind(), 1, modBits(keys)); err != nil {
 		return err
 	}
-	return h.click(s, el, true, 2, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 2, modBits(keys))
 }
 
 // ClickLink clicks the first link in a surface whose href is href, as
@@ -1221,10 +1234,11 @@ func (h *Host) ClickLink(surface, href string, keys ...string) error {
 	if el == nil {
 		return fmt.Errorf("%w: a link to %s in %s", ErrNoElement, href, s.name)
 	}
+	h.pointed(h.pointerKind())
 	if h.alt1(keys) {
 		return nil
 	}
-	return h.click(s, el, true, 1, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 1, modBits(keys))
 }
 
 // modBits are the modifier keys held, as the bits of a detail's mods
@@ -1263,11 +1277,11 @@ func (h *Host) alt1(keys []string) bool {
 	return true
 }
 
-// click is a click on el: by the pointer, which presses first, or by
-// the keyboard (Key), which does not. count is its place in its run of
-// clicks, which its detail carries from 2 on (SPEC §9), and mods the
-// modifier keys held, as bits.
-func (h *Host) click(s *Surface, el *html.Node, pointer bool, count, mods int) error {
+// click is a click on el: by a pointer of kind, which presses first, or
+// by the keyboard (Key, kind ""), which does not. count is its place in
+// its run of clicks, which its detail carries from 2 on (SPEC §9), and mods
+// the modifier keys held, as bits.
+func (h *Host) click(s *Surface, el *html.Node, kind string, count, mods int) error {
 	if a := closest(el, func(n *html.Node) bool { return n.DataAtom == atom.A }); a != nil {
 		if _, ok := attr(a, "href"); ok && hyperlink(a) {
 			if u := s.resolve(a); u != "" {
@@ -1279,11 +1293,11 @@ func (h *Host) click(s *Surface, el *html.Node, pointer bool, count, mods int) e
 	if s.detached {
 		return ErrDetached
 	}
-	if pointer && s.press {
-		h.pressAt(s, el, mods)
+	if kind != "" && s.press {
+		h.pressAt(s, el, mods, kind)
 	}
 	h.pointerFocus(s, el)
-	return h.reportClick(s, closest(el, reportsClick), count, mods)
+	return h.reportClick(s, closest(el, reportsClick), count, mods, kind)
 }
 
 func (h *Host) pointerFocus(s *Surface, el *html.Node) {
@@ -1296,7 +1310,9 @@ func (h *Host) pointerFocus(s *Surface, el *html.Node) {
 	}
 }
 
-func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int) error {
+// reportClick reports a click on rep: by a pointer of kind, or by the
+// keyboard, kind "", whose click carries none (SPEC §9).
+func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind string) error {
 	if !h.hears(hotty.FeatureCount) {
 		count = 1
 	}
@@ -1309,6 +1325,9 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int) error {
 			detail := map[string]any{"href": href}
 			if mods != 0 {
 				detail["mods"] = mods
+			}
+			if k := h.kindOf(kind); k != "" {
+				detail["pointer"] = k
 			}
 			if u := s.resolve(rep); u != "" {
 				detail["url"] = u
@@ -1328,6 +1347,9 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int) error {
 	detail := map[string]any{}
 	if mods != 0 {
 		detail["mods"] = mods
+	}
+	if k := h.kindOf(kind); k != "" {
+		detail["pointer"] = k
 	}
 	if v, ok := attr(rep, "value"); ok {
 		detail["value"] = v
@@ -1364,6 +1386,9 @@ type drag struct {
 	tn     [2]int     // t's data-steps as last reported: none is 0
 	tx     int        // the step in t as last reported, along each counted axis
 	ty     int
+	kind   string // the kind of pointer that drags
+	finger *int   // a touch's finger in a session that reports it, else nil
+	cut    bool   // the session reports cut (SPEC §9.1)
 }
 
 // DragStart presses a mouse's primary button on the element with an id and
@@ -1417,19 +1442,21 @@ func (h *Host) dragStart(surface, id string, button, c, r, x, y int, keys []stri
 	if h.pointerHeld() {
 		return ErrDragging
 	}
+	kind := h.pointerKind()
+	h.pointed(kind)
 	if h.alt1(keys) {
 		return nil
 	}
 	if button == hotty.ButtonPrimary {
 		if s.press {
-			h.pressAt(s, el, modBits(keys))
+			h.pressAt(s, el, modBits(keys), kind)
 		}
-		h.startDrag(s, closest(el, listens("drag")), button, c, r, x, y, modBits(keys))
+		h.drag = h.startDrag(s, closest(el, listens("drag")), button, c, r, x, y, modBits(keys), kind, nil)
 		h.pointerFocus(s, el)
 	} else if modBits(keys)&hotty.ModShift == 0 {
 		on := h.auxTarget(el, button)
 		if on != nil && listens("drag")(on) {
-			h.startDrag(s, on, button, c, r, x, y, modBits(keys))
+			h.drag = h.startDrag(s, on, button, c, r, x, y, modBits(keys), kind, nil)
 		}
 	}
 	if h.drag == nil {
@@ -1438,19 +1465,26 @@ func (h *Host) dragStart(surface, id string, button, c, r, x, y int, keys []stri
 	return nil
 }
 
-func (h *Host) startDrag(s *Surface, on *html.Node, button, c, r, x, y, mods int) {
+// startDrag starts a drag of on, the element that opts in, by a pointer
+// of kind, and a touch's finger, and sends its dragstart; nil, sending
+// nothing, when there is none or it has no id.
+func (h *Host) startDrag(s *Surface, on *html.Node, button, c, r, x, y, mods int, kind string, finger *int) *drag {
 	if on == nil {
-		return
+		return nil
 	}
 	id, ok := attr(on, "id")
 	if !ok || id == "" {
-		return
+		return nil
 	}
-	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, n: steps(on), button: button}
+	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, n: steps(on), button: button, kind: kind, cut: !h.legacy()}
+	if !h.legacy() {
+		d.finger = finger
+	}
 	d.x, d.y = d.clamp(x, y)
-	h.drag = d
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Target: id, Kind: hotty.EventDragStart, Button: button, Mods: mods,
+		Pointer: h.kindOf(kind), Finger: d.finger,
 		Drag: &hotty.Drag{Col: c, Row: r, X: d.x, Y: d.y, HasX: d.n[0] > 0, HasY: d.n[1] > 0}}))
+	return d
 }
 
 // DragMove moves the pointer of the drag in progress onto the element with
@@ -1467,7 +1501,7 @@ func (h *Host) DragMove(id string, c, r int, keys ...string) error {
 		return ErrNoDrag
 	}
 	d := h.drag
-	return h.dragMove(id, c, r, d.x, d.y, d.tx, d.ty, keys)
+	return h.dragMove(d, id, c, r, d.x, d.y, d.tx, d.ty, keys)
 }
 
 // DragMoveStep is DragMove with the pointer at step x, y of the element
@@ -1479,7 +1513,7 @@ func (h *Host) DragMoveStep(id string, c, r, x, y int, keys ...string) error {
 	if h.drag == nil {
 		return ErrNoDrag
 	}
-	return h.dragMove(id, c, r, x, y, h.drag.tx, h.drag.ty, keys)
+	return h.dragMove(h.drag, id, c, r, x, y, h.drag.tx, h.drag.ty, keys)
 }
 
 // DragOver is DragMove with the pointer at step tx, ty of t, for a t with
@@ -1494,11 +1528,11 @@ func (h *Host) DragOver(id string, c, r, tx, ty int, keys ...string) error {
 	if h.drag == nil {
 		return ErrNoDrag
 	}
-	return h.dragMove(id, c, r, h.drag.x, h.drag.y, tx, ty, keys)
+	return h.dragMove(h.drag, id, c, r, h.drag.x, h.drag.y, tx, ty, keys)
 }
 
-func (h *Host) dragMove(id string, c, r, x, y, tx, ty int, keys []string) error {
-	d, t, _, err := h.dragOver(id)
+func (h *Host) dragMove(d *drag, id string, c, r, x, y, tx, ty int, keys []string) error {
+	t, _, err := d.over(id)
 	if err != nil {
 		return err
 	}
@@ -1527,7 +1561,7 @@ func (h *Host) DragEnd(id string, c, r int, keys ...string) error {
 		return ErrNoDrag
 	}
 	d := h.drag
-	return h.dragEnd(id, c, r, d.x, d.y, d.tx, d.ty, keys)
+	return h.finishDrag(d, id, c, r, d.x, d.y, d.tx, d.ty, 1, keys)
 }
 
 // DragEndStep is DragEnd with the pointer at step x, y of the element the
@@ -1538,7 +1572,7 @@ func (h *Host) DragEndStep(id string, c, r, x, y int, keys ...string) error {
 	if h.drag == nil {
 		return ErrNoDrag
 	}
-	return h.dragEnd(id, c, r, x, y, h.drag.tx, h.drag.ty, keys)
+	return h.finishDrag(h.drag, id, c, r, x, y, h.drag.tx, h.drag.ty, 1, keys)
 }
 
 // DragEndOver is DragEnd with the pointer at step tx, ty of t (DragOver).
@@ -1548,51 +1582,58 @@ func (h *Host) DragEndOver(id string, c, r, tx, ty int, keys ...string) error {
 	if h.drag == nil {
 		return ErrNoDrag
 	}
-	return h.dragEnd(id, c, r, h.drag.x, h.drag.y, tx, ty, keys)
+	return h.finishDrag(h.drag, id, c, r, h.drag.x, h.drag.y, tx, ty, 1, keys)
 }
 
-func (h *Host) dragEnd(id string, c, r, x, y, tx, ty int, keys []string) error {
-	return h.finishDrag(id, c, r, x, y, tx, ty, 1, keys)
-}
-
-func (h *Host) finishDrag(id string, c, r, x, y, tx, ty, count int, keys []string) error {
-	d, t, own, err := h.dragOver(id)
+// finishDrag ends d at its release or its lift: dragend, and the click of
+// the element it began on where it ends there.
+func (h *Host) finishDrag(d *drag, id string, c, r, x, y, tx, ty, count int, keys []string) error {
+	t, own, err := d.over(id)
 	if err != nil {
 		return err
 	}
 	d.x, d.y = d.clamp(x, y)
 	d.tn = h.targetSteps(d, t)
 	d.tx, d.ty = clampSteps(d.tn, tx, ty)
-	h.drag = nil
+	h.dropDrag(d)
 	h.event(d.s, hotty.EventDragEnd, t, d.detail(c, r, keys))
 	if d.button == hotty.ButtonPrimary && own == d.id && reportsClick(d.start) {
-		_ = h.reportClick(d.s, d.start, count, modBits(keys))
+		_ = h.reportClick(d.s, d.start, count, modBits(keys), d.kind)
 	}
 	return nil
 }
 
-// Dragging reports whether a drag is in progress.
+// dropDrag forgets d, the mouse's drag or a finger's.
+func (h *Host) dropDrag(d *drag) {
+	if h.drag == d {
+		h.drag = nil
+	}
+	for f, fd := range h.fingers {
+		if fd == d {
+			delete(h.fingers, f)
+		}
+	}
+}
+
+// Dragging reports whether a drag is in progress, the mouse's or a
+// finger's.
 func (h *Host) Dragging() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.drag != nil
+	return h.drag != nil || len(h.fingers) > 0
 }
 
-// dragOver finds what is under the pointer of the drag in progress, from
-// the element named outward: t, the nearest element with an id and drag in
-// its data-on, or drop; and own, the nearest
-// with an id and drag, for whether the release is a click.
-func (h *Host) dragOver(id string) (d *drag, t, own string, err error) {
-	d = h.drag
-	if d == nil {
-		return nil, "", "", ErrNoDrag
-	}
+// over finds what is under the pointer of drag d, from the element named
+// outward: t, the nearest element with an id and drag in its data-on, or
+// drop; and own, the nearest with an id and drag, for whether the release
+// is a click.
+func (d *drag) over(id string) (t, own string, err error) {
 	if id == "" {
-		return d, "", "", nil
+		return "", "", nil
 	}
 	el := d.s.byID(id)
 	if el == nil {
-		return nil, "", "", fmt.Errorf("%w: #%s in %s", ErrNoElement, id, d.s.name)
+		return "", "", fmt.Errorf("%w: #%s in %s", ErrNoElement, id, d.s.name)
 	}
 	withID := func(on func(*html.Node) bool) string {
 		n := closest(el, func(n *html.Node) bool { _, ok := attr(n, "id"); return ok && on(n) })
@@ -1604,7 +1645,7 @@ func (h *Host) dragOver(id string) (d *drag, t, own string, err error) {
 	}
 	own = withID(listens("drag"))
 	t = withID(func(n *html.Node) bool { return listens("drag")(n) || listens("drop")(n) })
-	return d, t, own, nil
+	return t, own, nil
 }
 
 // targetSteps is t's data-steps, when t has drop in its data-on.
@@ -1619,13 +1660,17 @@ func (h *Host) targetSteps(d *drag, t string) [2]int {
 	return steps(el)
 }
 
-// cutDrag ends the drag in progress early (SPEC §9.1): dragend, with no
-// target, the last cell the pointer was on, and no step in t.
-func (h *Host) cutDrag() {
-	d := h.drag
-	h.drag = nil
+// cutDrag ends drag d early (SPEC §9.1): dragend, with no target, the last
+// cell the pointer was on, no step in t, and cut where the session reports
+// it.
+func (h *Host) cutDrag(d *drag) {
+	h.dropDrag(d)
 	d.tn = [2]int{}
-	h.event(d.s, hotty.EventDragEnd, "", d.detail(d.c, d.r, nil))
+	m := d.detail(d.c, d.r, nil)
+	if d.cut {
+		m["cut"] = true
+	}
+	h.event(d.s, hotty.EventDragEnd, "", m)
 }
 
 // listens reports whether an element has kind in its data-on.
@@ -1657,6 +1702,9 @@ func (d *drag) detail(c, r int, keys []string) map[string]any {
 	}
 	if d.tn[1] > 0 {
 		m["ty"] = d.ty
+	}
+	if d.finger != nil {
+		m["finger"] = *d.finger
 	}
 	return m
 }
@@ -1788,28 +1836,38 @@ func (h *Host) Press(surface, id string, keys ...string) error {
 	if s.detached {
 		return ErrDetached
 	}
+	h.pointed(h.pointerKind())
 	if h.alt1(keys) {
 		return nil
 	}
 	if !s.press {
 		return ErrNoPress
 	}
-	h.pressAt(s, el, modBits(keys))
+	h.pressAt(s, el, modBits(keys), h.pointerKind())
 	return nil
 }
 
-func (h *Host) pressAt(s *Surface, el *html.Node, mods int) {
+// pressAt reports a press on el by a pointer of kind.
+func (h *Host) pressAt(s *Surface, el *html.Node, mods int, kind string) {
 	t := ""
 	if n := closest(el, func(n *html.Node) bool { _, ok := attr(n, "id"); return ok }); n != nil {
 		t, _ = attr(n, "id")
 	}
-	// The detail is the element's cells, which this host cannot know, and
-	// the modifiers held; with neither, there is none (SPEC §9).
-	if mods == 0 {
+	// The detail is the element's cells, which this host cannot know, the
+	// modifiers held and the kind; with none of them, there is none (SPEC
+	// §9).
+	detail := map[string]any{}
+	if mods != 0 {
+		detail["mods"] = mods
+	}
+	if k := h.kindOf(kind); k != "" {
+		detail["pointer"] = k
+	}
+	if len(detail) == 0 {
 		h.event(s, hotty.EventPress, t, nil)
 		return
 	}
-	h.event(s, hotty.EventPress, t, map[string]int{"mods": mods})
+	h.event(s, hotty.EventPress, t, detail)
 }
 
 // Fill types text into a text control, as the user does: the surface takes
@@ -2330,6 +2388,7 @@ func (h *Host) Forget() {
 	h.surfaces = map[string]*Surface{}
 	h.res = map[string]resource{}
 	h.keyboard, h.hovered, h.prefix, h.drag = nil, nil, nil, nil
+	h.fingers, h.gesture = nil, nil
 	h.pointer = pointerGesture{}
 }
 

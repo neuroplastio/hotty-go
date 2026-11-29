@@ -253,6 +253,10 @@ func TestAProgramOnAHost(t *testing.T) {
 	// The user clicks Go: a press first (the card asked for them), the
 	// keyboard (a button takes focus), then the click; the app changes its
 	// status with a delta.
+	// The app asked, so it hears the kind of pointer first (SPEC §9).
+	if ev := next[hottytea.EventMsg](t, seen); ev.Kind != hotty.EventPointer || ev.Pointer != hotty.PointerMouse {
+		t.Errorf("the kind first: %+v", ev.Event)
+	}
 	var kinds []string
 	for _, want := range []string{hotty.EventPress, hotty.EventFocus, hotty.EventClick} {
 		ev := next[hottytea.EventMsg](t, seen)
@@ -496,6 +500,9 @@ func TestAContextMenuReachesUpdate(t *testing.T) {
 	drain(seen)
 	if err := h.ContextMenu(cardName, "ctx", 7, 2, "ctrl"); err != nil {
 		t.Fatal(err)
+	}
+	if ev := next[hottytea.EventMsg](t, seen); ev.Kind != hotty.EventPointer {
+		t.Errorf("the kind first: %+v", ev.Event)
 	}
 	ev := next[hottytea.EventMsg](t, seen)
 	if ev.Kind != hotty.EventContextMenu || ev.Target != "ctx" || ev.At == nil || *ev.At != (hotty.Cell{Col: 7, Row: 2}) || ev.Mods != hotty.ModCtrl {

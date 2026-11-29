@@ -103,7 +103,7 @@ func (h *Host) useKey(s *Surface, key string) bool {
 	if el == nil {
 		return false
 	}
-	if h.version != "0.8" && (k == "context_menu" || k == "shift+f10") {
+	if k == "context_menu" || k == "shift+f10" {
 		if n := closest(el, listens("contextmenu")); n != nil {
 			t, _ := attr(n, "id")
 			h.event(s, hotty.EventContextMenu, t, nil)
@@ -151,7 +151,7 @@ func (h *Host) useKey(s *Surface, key string) bool {
 		if mods&myelinkey.Shift != 0 {
 			bits = hotty.ModShift
 		}
-		_ = h.click(s, el, false, 1, bits)
+		_ = h.click(s, el, "", 1, bits)
 		return true
 	}
 	return false
@@ -223,10 +223,6 @@ func (h *Host) fieldKey(s *Surface, el *html.Node, km *hotty.Keymap, key string)
 
 // keymap resolves the focused element, or the body when focus is empty.
 func (h *Host) keymap(s *Surface, el *html.Node) *hotty.Keymap {
-	innerAttr := "data-keys-inner"
-	if h.version == "0.8" {
-		innerAttr = "data-keys"
-	}
 	reader := hotty.ReaderElement
 	var inner []string
 	if el == nil {
@@ -234,7 +230,7 @@ func (h *Host) keymap(s *Surface, el *html.Node) *hotty.Keymap {
 		if el == nil {
 			return hotty.Resolve(hotty.PlatformOf(h.caps), reader, "")
 		}
-		if v, ok := attr(el, innerAttr); ok {
+		if v, ok := attr(el, "data-keys-inner"); ok {
 			inner = append(inner, v)
 		}
 	} else {
@@ -253,7 +249,7 @@ func (h *Host) keymap(s *Surface, el *html.Node) *hotty.Keymap {
 		}
 	}
 	for n := el.Parent; n != nil; n = n.Parent {
-		if v, ok := attr(n, innerAttr); ok {
+		if v, ok := attr(n, "data-keys-inner"); ok {
 			inner = append(inner, v)
 		}
 	}

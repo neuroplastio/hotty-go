@@ -80,6 +80,8 @@ type vectorStep struct {
 	PointerSurface string            `json:"s"`
 	Button         int               `json:"button"`
 	Count          int               `json:"count"`
+	By             []float64         `json:"by"`
+	Precise        bool              `json:"precise"`
 	Touch          string            `json:"touch"`
 	Write          *string           `json:"write"`
 	Key            *string           `json:"key"`
@@ -371,7 +373,7 @@ func (r *requirements) UnmarshalJSON(b []byte) error {
 // has no layout; pointer gestures that need hit testing are outside the
 // test host's send, inspect and key steps (SDK.md §4.4).
 var implements = map[string]bool{
-	"hover": true, "count": true, "menu": true, "speaks-0.8": true, "menu-key": true,
+	"hover": true, "count": true, "menu": true, "speaks-0.9": true, "menu-key": true,
 }
 
 func TestConformanceVectors(t *testing.T) {

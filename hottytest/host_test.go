@@ -706,17 +706,17 @@ func TestClick(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The button takes the keyboard, then reports with its value.
-	expect(t, sent(h), "ev focus t=go", `ev click t=go {"value":"7"}`)
+	expect(t, sent(h), "ev focus t=go", `ev click t=go {"pointer":"mouse","value":"7"}`)
 	// A click on what takes no focus gives the keyboard back (SPEC
 	// §10.1): blur, and then the click it reports.
 	_ = h.Click("c", "text")
-	expect(t, sent(h), "ev blur t=", "ev click t=card")
+	expect(t, sent(h), "ev blur t=", `ev click t=card {"pointer":"mouse"}`)
 	if err := h.Click("c", "plain"); !errors.Is(err, ErrNoReport) {
 		t.Errorf("a click on plain text: %v", err)
 	}
 	// A link reports its href, and its id when it has one, as hosts do.
 	_ = h.Click("c", "rel")
-	expect(t, sent(h), "ev focus t=rel", `ev click t=rel {"href":"guide","url":"https://example.com/docs/guide"}`)
+	expect(t, sent(h), "ev focus t=rel", `ev click t=rel {"href":"guide","pointer":"mouse","url":"https://example.com/docs/guide"}`)
 	_ = h.Click("c", "web")
 	expect(t, sent(h))
 	if o := h.Opened(); len(o) != 1 || o[0] != "https://neuroplast.io" {
@@ -731,7 +731,7 @@ func TestClick(t *testing.T) {
 
 	local := shown(t, "l", `<a id=top href="#top">top</a>`)
 	_ = local.Click("l", "top")
-	expect(t, sent(local), "ev focus t=top", `ev click t=top {"href":"#top"}`)
+	expect(t, sent(local), "ev focus t=top", `ev click t=top {"href":"#top","pointer":"mouse"}`)
 
 	// So does a click on another surface, on what takes no focus: the
 	// surface that had the keyboard hears blur.
@@ -743,7 +743,7 @@ func TestClick(t *testing.T) {
 	if evs := two.Events(); len(evs) < 2 || evs[len(evs)-2].Surface != "a" || evs[len(evs)-2].Kind != "blur" {
 		t.Errorf("a click on another surface: %+v", evs)
 	}
-	expect(t, sent(two), "ev blur t=", "ev click t=d")
+	expect(t, sent(two), "ev blur t=", `ev click t=d {"pointer":"mouse"}`)
 	if f := two.Surface("a").Focused(); f != "" {
 		t.Errorf("the first surface still has the keyboard, at %q", f)
 	}
@@ -759,7 +759,7 @@ func TestClickLink(t *testing.T) {
 	}
 	// The first of the two, which takes the keyboard (a link with an href)
 	// and reports its href.
-	expect(t, sent(h), "ev focus t=", `ev click t= {"href":"man:ls(1)","url":"man:ls(1)"}`)
+	expect(t, sent(h), "ev focus t=", `ev click t= {"href":"man:ls(1)","pointer":"mouse","url":"man:ls(1)"}`)
 	if f := h.Surface("m").Focused(); f != "" {
 		t.Errorf("focused %q: the link has no id", f)
 	}
@@ -811,10 +811,10 @@ func TestFormAndKeyboard(t *testing.T) {
 
 	// A submit button reports its click, then submits with its own value.
 	_ = h.Click("f", "save")
-	expect(t, sent(h), "ev focus t=save", `ev click t=save {"value":"save"}`,
+	expect(t, sent(h), "ev focus t=save", `ev click t=save {"pointer":"mouse","value":"save"}`,
 		`ev submit t=f {"fields":[["name","Ada"],["notes","hi"],["ok","yes"],["env","prod"],["size","m"],["hidden","h"],["action","save"]]}`)
 	_ = h.Click("f", "reset")
-	expect(t, sent(h), "ev focus t=reset", "ev click t=reset")
+	expect(t, sent(h), "ev focus t=reset", `ev click t=reset {"pointer":"mouse"}`)
 
 	// Typing commits when focus leaves: here, the user's Blur.
 	_ = h.Fill("f", "name", "Grace")
@@ -909,7 +909,7 @@ func TestPressAndEmit(t *testing.T) {
 	sent(h)
 	_ = h.Press("p", "b")
 	_ = h.Press("p", "")
-	expect(t, sent(h), "ev press t=b", "ev press t=")
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev press t= {"pointer":"mouse"}`)
 	if err := h.Press("p", "nope"); !errors.Is(err, ErrNoElement) {
 		t.Errorf("Press nothing: %v", err)
 	}
@@ -936,7 +936,7 @@ func TestPressAndEmit(t *testing.T) {
 	send(h, hotty.Doc("q", `<button id=b>b</button>`), hotty.Place("q", hotty.Placement{Cols: 10, Rows: 1, Press: hotty.On}))
 	sent(h)
 	_ = h.Click("q", "b")
-	expect(t, sent(h), "ev press t=b", "ev focus t=b", "ev click t=b")
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, "ev focus t=b", `ev click t=b {"pointer":"mouse"}`)
 }
 
 // fit (SPEC §5.2): after whatever changed the rows the document needs, on
@@ -1109,8 +1109,8 @@ func TestDrag(t *testing.T) {
 	_ = h.DragMove("", 3, -1)   // none, another cell
 	_ = h.DragEnd("b", 2, 1, "shift")
 	expect(t, sent(h),
-		`ev press t=a {"mods":5}`,
-		`ev dragstart t=a {"c":0,"mods":5,"r":0}`,
+		`ev press t=a {"mods":5,"pointer":"mouse"}`,
+		`ev dragstart t=a {"c":0,"mods":5,"pointer":"mouse","r":0}`,
 		`ev drag t=b {"c":2,"r":0}`,
 		`ev drag t= {"c":3,"r":0}`,
 		`ev drag t= {"c":3,"r":-1}`,
@@ -1122,13 +1122,13 @@ func TestDrag(t *testing.T) {
 	// Ending where it began is that element's click too.
 	_ = h.DragStart("g", "a", 0, 0)
 	_ = h.DragEnd("a", 0, 0)
-	expect(t, sent(h), "ev press t=a", `ev dragstart t=a {"c":0,"r":0}`, `ev dragend t=a {"c":0,"r":0}`, "ev click t=a")
+	expect(t, sent(h), `ev press t=a {"pointer":"mouse"}`, `ev dragstart t=a {"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":0,"r":0}`, `ev click t=a {"pointer":"mouse"}`)
 
 	// Nothing that opts in, or one with no id: a press, and no drag.
 	if err := h.DragStart("g", "gap", 0, 0); !errors.Is(err, ErrNoReport) || h.Dragging() {
 		t.Errorf("a drag on what does not opt in: %v", err)
 	}
-	expect(t, sent(h), "ev press t=gap")
+	expect(t, sent(h), `ev press t=gap {"pointer":"mouse"}`)
 	if err := h.DragMove("", 0, 0); !errors.Is(err, ErrNoDrag) {
 		t.Errorf("a move with no drag: %v", err)
 	}
@@ -1140,25 +1140,25 @@ func TestDrag(t *testing.T) {
 	if err := h.DragStart("g", "a", 0, 0); !errors.Is(err, ErrDragging) {
 		t.Errorf("a second drag: %v", err)
 	}
-	expect(t, sent(h), "ev press t=b", `ev dragstart t=b {"c":1,"r":0}`, `ev change t=f {"rev":1,"value":"x"}`, "ev blur t=")
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev dragstart t=b {"c":1,"pointer":"mouse","r":0}`, `ev change t=f {"rev":1,"value":"x"}`, "ev blur t=")
 
 	// A new document or a hide cuts it short at the last cell; a detach or
 	// a delete ends it with nothing.
 	_ = h.DragMove("", 4, 1)
 	sent(h)
 	send(h, hotty.Doc("g", grid))
-	expect(t, sent(h), `ev dragend t= {"c":4,"r":1}`)
+	expect(t, sent(h), `ev dragend t= {"c":4,"cut":true,"r":1}`)
 	send(h, hotty.Place("g", hotty.Placement{Cols: 10, Rows: 2}))
 	_ = h.DragStart("g", "b", 1, 0)
 	send(h, hotty.Hide("g"))
-	expect(t, sent(h), "ev press t=b", `ev dragstart t=b {"c":1,"r":0}`, `ev dragend t= {"c":1,"r":0}`)
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev dragstart t=b {"c":1,"pointer":"mouse","r":0}`, `ev dragend t= {"c":1,"cut":true,"r":0}`)
 	send(h, hotty.Place("g", hotty.Placement{Cols: 10, Rows: 2}))
 	_ = h.DragStart("g", "b", 1, 0)
 	send(h, hotty.Detach("g"))
 	if h.Dragging() {
 		t.Error("a detach leaves no drag")
 	}
-	expect(t, sent(h), "ev press t=b", `ev dragstart t=b {"c":1,"r":0}`)
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev dragstart t=b {"c":1,"pointer":"mouse","r":0}`)
 }
 
 // Steps (SPEC §9.1): a host reports where in
@@ -1179,7 +1179,7 @@ func TestDragSteps(t *testing.T) {
 	_ = h.DragMove("other", 5, 3)           // a move with no step keeps the last
 	_ = h.DragEndStep("", -4, 3, -1, 0)
 	expect(t, sent(h),
-		`ev dragstart t=track {"c":0,"r":0,"x":3}`,
+		`ev dragstart t=track {"c":0,"pointer":"mouse","r":0,"x":3}`,
 		`ev drag t=track {"c":2,"r":0,"x":5}`,
 		`ev drag t= {"c":2,"r":2,"x":5}`,
 		`ev drag t= {"c":9,"r":2,"x":20}`,
@@ -1193,15 +1193,15 @@ func TestDragSteps(t *testing.T) {
 	_ = h.DragStartStep("s", "bad", 0, 2, 1, 1)
 	_ = h.DragEnd("bad", 0, 2)
 	expect(t, sent(h),
-		`ev dragstart t=pad {"c":0,"r":1,"y":2}`,
+		`ev dragstart t=pad {"c":0,"pointer":"mouse","r":1,"y":2}`,
 		`ev dragend t=pad {"c":0,"r":1,"y":3}`,
-		`ev dragstart t=bad {"c":0,"r":2}`,
+		`ev dragstart t=bad {"c":0,"pointer":"mouse","r":2}`,
 		`ev dragend t=bad {"c":0,"r":2}`)
 
 	// A hide cuts it short with the last step.
 	_ = h.DragStartStep("s", "track", 0, 0, 12, 0)
 	send(h, hotty.Hide("s"))
-	expect(t, sent(h), `ev dragstart t=track {"c":0,"r":0,"x":12}`, `ev dragend t= {"c":0,"r":0,"x":12}`)
+	expect(t, sent(h), `ev dragstart t=track {"c":0,"pointer":"mouse","r":0,"x":12}`, `ev dragend t= {"c":0,"cut":true,"r":0,"x":12}`)
 }
 
 // Drop (SPEC §9.1): a host takes an element
@@ -1222,7 +1222,7 @@ func TestDrop(t *testing.T) {
 	_ = h.DragOver("col", 4, 4, 9, 2)    // past the count: clamped
 	_ = h.DragEndOver("col", 4, 4, 3, 2) // the same step, in the dragend
 	expect(t, sent(h),
-		`ev dragstart t=card {"c":1,"r":0}`,
+		`ev dragstart t=card {"c":1,"pointer":"mouse","r":0}`,
 		`ev drag t=ada {"c":1,"r":1}`,
 		`ev drag t=col {"c":1,"r":2,"tx":0,"ty":0}`,
 		`ev drag t=col {"c":2,"r":3,"tx":1,"ty":1}`,
@@ -1238,16 +1238,16 @@ func TestDrop(t *testing.T) {
 	_ = h.DragStart("s", "pin", 1, 5)
 	_ = h.DragEnd("pin", 1, 5)
 	expect(t, sent(h),
-		`ev dragstart t=row {"c":1,"r":5}`,
+		`ev dragstart t=row {"c":1,"pointer":"mouse","r":5}`,
 		`ev dragend t=pin {"c":1,"r":5}`,
-		`ev click t=row`)
+		`ev click t=row {"pointer":"mouse"}`)
 
 	// A t that only opts in to drags has no steps in it.
 	_ = h.DragStart("s", "card", 1, 0)
 	_ = h.DragOver("knob", 1, 6, 2, 0)
 	_ = h.DragEndOver("knob", 1, 6, 3, 0)
 	expect(t, sent(h),
-		`ev dragstart t=card {"c":1,"r":0}`,
+		`ev dragstart t=card {"c":1,"pointer":"mouse","r":0}`,
 		`ev drag t=knob {"c":1,"r":6}`,
 		`ev dragend t=knob {"c":1,"r":6}`)
 }
@@ -1268,7 +1268,7 @@ func TestReplies(t *testing.T) {
 
 func TestBody(t *testing.T) {
 	r, _ := hotty.ReplyOf(hotty.Message{Control: hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}},
-		Payload: Body(`{"v":"0.8","scale":2.0,"cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":3}}`)})
+		Payload: Body(`{"v":"0.10","scale":2.0,"cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":3}}`)})
 	if c := r.Caps; c == nil || c.Scale != 2 || c.CellCSS.W != 9 || c.Limits["surfaces"] != 3 {
 		t.Errorf("caps %+v", c)
 	}
@@ -1680,7 +1680,7 @@ func TestMods(t *testing.T) {
 	_ = h.Click("m", "b", "shift", "super")
 	_ = h.Press("m", "", "ctrl")
 	_ = h.Click("m", "b", "alt")
-	expect(t, sent(h), `ev press t=b {"mods":9}`, "ev focus t=b", `ev click t=b {"mods":9}`, `ev press t= {"mods":4}`, "ev blur t=")
+	expect(t, sent(h), `ev press t=b {"mods":9,"pointer":"mouse"}`, "ev focus t=b", `ev click t=b {"mods":9,"pointer":"mouse"}`, `ev press t= {"mods":4,"pointer":"mouse"}`, "ev blur t=")
 	h.Key("shift+enter")
 	expect(t, sent(h), `"\r"`)
 }
@@ -1718,9 +1718,9 @@ func TestContextMenu(t *testing.T) {
 	_ = h.ContextMenu("p", "c", 4, 2, "ctrl", "super")
 	_ = h.ContextMenu("p", "anon", 0, 0)
 	expect(t, sent(h),
-		`ev contextmenu t=inner {"c":3,"r":1}`,
-		`ev contextmenu t=outer {"c":4,"mods":12,"r":2}`,
-		`ev contextmenu t= {"c":0,"r":0}`)
+		`ev contextmenu t=inner {"c":3,"pointer":"mouse","r":1}`,
+		`ev contextmenu t=outer {"c":4,"mods":12,"pointer":"mouse","r":2}`,
+		`ev contextmenu t= {"c":0,"pointer":"mouse","r":0}`)
 	// No opt-in, Shift, and Alt report nothing; the body is "".
 	_ = h.ContextMenu("p", "plain", 1, 1)
 	_ = h.ContextMenu("p", "b", 1, 1, "shift")
@@ -1733,7 +1733,7 @@ func TestContextMenu(t *testing.T) {
 	}
 	sent(h)
 	_ = h.ContextMenu("p", "b", 2, 2)
-	expect(t, sent(h), `ev contextmenu t=inner {"c":2,"r":2}`)
+	expect(t, sent(h), `ev contextmenu t=inner {"c":2,"pointer":"mouse","r":2}`)
 	if err := h.ContextMenu("nope", "b", 0, 0); !errors.Is(err, ErrNoSurface) {
 		t.Errorf("no surface: %v", err)
 	}
@@ -1746,11 +1746,12 @@ func TestContextMenu(t *testing.T) {
 	}
 }
 
-// The host speaks 0.8 and 0.9 and answers a query in the highest version it
-// shares with the program (SPEC §4); the session goes on in that version.
+// The host speaks 0.9 and 0.10 and answers a query in the highest version
+// it shares with the program, compared as numbers (SPEC §4); the session
+// goes on in that version.
 func TestQueryVersions(t *testing.T) {
 	for _, c := range []struct{ v, want string }{
-		{"0.8,0.9", "0.9"}, {"0.8", "0.8"}, {"0.9", "0.9"}, {"0.7", ""}, {"0.5", ""}, {"0.6", ""}, {"99.0", ""},
+		{"0.9,0.10", "0.10"}, {"0.10,0.9", "0.10"}, {"0.9", "0.9"}, {"0.10", "0.10"}, {"0.8", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil))
@@ -1758,7 +1759,7 @@ func TestQueryVersions(t *testing.T) {
 		m, _ := d.Feed(oscs(h.drain())[0])
 		r, _ := hotty.ReplyOf(m)
 		switch {
-		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.8,0.9"):
+		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.9,0.10"):
 			t.Errorf("v=%s: %+v", c.v, r)
 		case c.want != "" && (!r.OK || r.Caps == nil || r.Caps.V != c.want || h.version != c.want):
 			t.Errorf("v=%s: %+v", c.v, r)
@@ -1766,20 +1767,21 @@ func TestQueryVersions(t *testing.T) {
 	}
 }
 
-// A secondary press with Alt held is the program's in both 0.8 and 0.9,
-// and the pointer leaves the window (SPEC §9.2).
+// A secondary press with Alt held is the program's in both 0.9 and 0.10,
+// and the pointer leaves the window (SPEC §9.2); a 0.10 session hears the
+// kind first, as a press with Alt is a press, and a 0.9 one none of it.
 func TestContextMenuAltByVersion(t *testing.T) {
 	for _, c := range []struct {
-		v    string
-		want []string
+		v          string
+		alt, plain []string
 	}{
-		{"0.8,0.9", []string{`ev hover t= {"out":true}`}},
-		{"0.8", []string{`ev hover t= {"out":true}`}},
-		{"0.9", []string{`ev hover t= {"out":true}`}},
+		{"0.9,0.10", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
+		{"0.10", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
+		{"0.9", []string{`ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"r":0}`}},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil),
-			hotty.Doc("l", `<div id=l data-on="secondary contextmenu"><p id=a>a</p></div>`),
+			hotty.Doc("l", `<div id=l data-on="contextmenu"><p id=a>a</p></div>`),
 			hotty.Place("l", hotty.Placement{Cols: 10, Rows: 2, Hover: hotty.On}))
 		sent(h)
 		if err := h.Hover("l", "a", 1, 0); err != nil {
@@ -1787,16 +1789,12 @@ func TestContextMenuAltByVersion(t *testing.T) {
 		}
 		sent(h)
 		_ = h.ContextMenu("l", "a", 1, 0, "alt")
-		if got := sent(h); !slices.Equal(got, c.want) {
-			t.Errorf("v=%s: %q, want %q", c.v, got, c.want)
+		if got := sent(h); !slices.Equal(got, c.alt) {
+			t.Errorf("v=%s: %q, want %q", c.v, got, c.alt)
 		}
 		// Without Alt the session reports its context-menu event.
 		_ = h.ContextMenu("l", "a", 1, 0)
-		want := `ev contextmenu t=l {"c":1,"r":0}`
-		if c.v == "0.8" {
-			want = `ev press t=l {"button":2,"c":1,"r":0}`
-		}
-		expect(t, sent(h), want)
+		expect(t, sent(h), c.plain...)
 	}
 }
 
@@ -1844,7 +1842,7 @@ func TestAuxButtonsAndMenuKey(t *testing.T) {
 	_ = h.ContextMenu("s", "right", 0, 0)
 	_ = h.AuxClick("s", "menu", hotty.ButtonSecondary, 1, 0)
 	_ = h.ContextMenu("s", "menu", 1, 0)
-	expect(t, sent(h), `ev contextmenu t=menu {"c":1,"r":0}`)
+	expect(t, sent(h), `ev contextmenu t=menu {"c":1,"pointer":"mouse","r":0}`)
 	if !h.Key("context_menu") || !h.Key("shift+f10") {
 		t.Error("menu keys went to the program")
 	}
@@ -1865,8 +1863,8 @@ func TestAuxButtonsAndMenuKey(t *testing.T) {
 	}
 	_ = h.DragEnd("right", 0, 0)
 	expect(t, sent(h),
-		`ev dragstart t=aux {"button":4,"c":2,"r":1}`, `ev dragend t=aux {"c":2,"r":1}`,
-		`ev dragstart t=right {"button":2,"c":0,"r":0}`, `ev dragend t=right {"c":0,"r":0}`)
+		`ev dragstart t=aux {"button":4,"c":2,"pointer":"mouse","r":1}`, `ev dragend t=aux {"c":2,"r":1}`,
+		`ev dragstart t=right {"button":2,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=right {"c":0,"r":0}`)
 	if got := h.Surface("s").Focused(); got != "menu" {
 		t.Errorf("focus = %q, want menu", got)
 	}
@@ -1875,16 +1873,18 @@ func TestAuxButtonsAndMenuKey(t *testing.T) {
 		t.Error("own keymap did not give Shift+F10 to the program")
 	}
 
-	send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "v", V: "0.8"}}, nil))
+	// A 0.9 session has the same buttons, without the kind.
+	send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "v", V: "0.9"}}, nil))
 	send(h, hotty.Focus("s", "menu"))
 	h.drain()
 	_ = h.AuxClick("s", "aux", hotty.ButtonMiddle, 2, 1)
 	_ = h.ContextMenu("s", "menu", 1, 0)
-	if err := h.DragStartButton("s", "aux", hotty.ButtonForward, 2, 1); !errors.Is(err, ErrNoReport) {
-		t.Errorf("0.8 auxiliary drag: %v", err)
+	if err := h.DragStartButton("s", "aux", hotty.ButtonForward, 2, 1); err != nil {
+		t.Errorf("0.9 auxiliary drag: %v", err)
 	}
-	if h.Key("context_menu") {
-		t.Error("0.8 menu key did not reach the program")
+	if !h.Key("context_menu") {
+		t.Error("0.9 menu key went to the program")
 	}
-	expect(t, sent(h), `"\x1b[29~"`)
+	expect(t, sent(h), `ev auxclick t=aux {"button":1,"c":2,"href":"/docs","r":1,"value":"open"}`,
+		`ev contextmenu t=menu {"c":1,"r":0}`, `ev dragstart t=aux {"button":4,"c":2,"r":1}`, "ev contextmenu t=menu")
 }

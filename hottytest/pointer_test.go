@@ -36,7 +36,7 @@ func TestAuxPointerOwnership(t *testing.T) {
 	_ = h.Click("s", "b")
 	_ = h.Press("s", "b")
 	_ = h.DragEnd("a", 2, 0)
-	expect(t, sent(h), `ev dragstart t=a {"button":1,"c":0,"r":0}`, `ev dragend t=a {"c":2,"r":0}`)
+	expect(t, sent(h), `ev dragstart t=a {"button":1,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":2,"r":0}`)
 
 	_ = h.PointerDown("s", "b", middle, 3, 0, "shift")
 	_ = h.PointerDown("s", "b", primary, 3, 0, "alt")
