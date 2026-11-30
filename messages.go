@@ -256,7 +256,7 @@ type Drag struct {
 	Points []Point
 	// Pressures are a pen's pressure at each of Points, from 0 to 1: nil
 	// for a mouse, a touch, and a host that can't read it.
-	Pressures []float32
+	Pressures []float64
 }
 
 // Gesture is where a gesture's centre is and its transform since the
@@ -391,14 +391,14 @@ func readDetail(e *Event) {
 		var d dragDetail
 		if decodeBody(b, &d) {
 			readDrag(e, d)
-			e.Drag.Points, e.Drag.Pressures = d.Pts, d.Pr
+			e.Drag.Points, e.Drag.Pressures = d.Pts, pressures(d.Pr)
 		}
 	case EventDragEnd:
 		var d dragEndDetail
 		if decodeBody(b, &d) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
-			e.Drag.Points, e.Drag.Pressures = d.Pts, d.Pr
+			e.Drag.Points, e.Drag.Pressures = d.Pts, pressures(d.Pr)
 		}
 	case EventGestureStart:
 		var d gestureStartDetail
@@ -493,6 +493,36 @@ func stepOf(v int, has bool) *int {
 		return nil
 	}
 	return &v
+}
+
+// pressures are a pen's, read from any msgpack number: a float of either
+// width, or an int for a whole 0 or 1.
+func pressures(ns []msgp.Number) []float64 {
+	if ns == nil {
+		return nil
+	}
+	out := make([]float64, len(ns))
+	for i, n := range ns {
+		if f, ok := n.Float(); ok {
+			out[i] = f
+		} else if v, ok := n.Int(); ok {
+			out[i] = float64(v)
+		} else if v, ok := n.Uint(); ok {
+			out[i] = float64(v)
+		}
+	}
+	return out
+}
+
+func numbers(fs []float64) []msgp.Number {
+	if fs == nil {
+		return nil
+	}
+	out := make([]msgp.Number, len(fs))
+	for i, f := range fs {
+		out[i].AsFloat64(f)
+	}
+	return out
 }
 
 func readDrag(e *Event, d dragDetail) {
@@ -622,9 +652,9 @@ func detailOf(e Event) []byte {
 		case EventDragStart:
 			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
 		case EventDragEnd:
-			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressures}
+			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: numbers(g.Pressures)}
 		default:
-			dd.Pts, dd.Pr = g.Points, g.Pressures
+			dd.Pts, dd.Pr = g.Points, numbers(g.Pressures)
 			d = &dd
 		}
 	case EventGestureStart, EventGesture, EventGestureEnd:

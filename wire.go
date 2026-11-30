@@ -9,6 +9,8 @@ package hotty
 //msgp:limit arrays:65536 maps:65536
 //msgp:tuple FormField Point
 
+import "github.com/tinylib/msgp/msgp"
+
 // Caps is what a host says about itself in its reply to a query (SPEC §4),
 // and, with only the fields that changed, in a caps event (SPEC §9).
 type Caps struct {
@@ -202,16 +204,16 @@ type fitDetail struct {
 }
 
 type dragDetail struct {
-	C      int       `msg:"c"`
-	R      int       `msg:"r"`
-	Mods   int       `msg:"mods,omitempty"`
-	X      *int      `msg:"x,omitempty"`
-	Y      *int      `msg:"y,omitempty"`
-	TX     *int      `msg:"tx,omitempty"`
-	TY     *int      `msg:"ty,omitempty"`
-	Finger *int      `msg:"finger,omitempty"`
-	Pts    []Point   `msg:"pts,omitempty"`
-	Pr     []float32 `msg:"pr,omitempty"`
+	C      int           `msg:"c"`
+	R      int           `msg:"r"`
+	Mods   int           `msg:"mods,omitempty"`
+	X      *int          `msg:"x,omitempty"`
+	Y      *int          `msg:"y,omitempty"`
+	TX     *int          `msg:"tx,omitempty"`
+	TY     *int          `msg:"ty,omitempty"`
+	Finger *int          `msg:"finger,omitempty"`
+	Pts    []Point       `msg:"pts,omitempty"`
+	Pr     []msgp.Number `msg:"pr,omitempty"`
 }
 
 type dragStartDetail struct {
@@ -228,17 +230,17 @@ type dragStartDetail struct {
 }
 
 type dragEndDetail struct {
-	C      int       `msg:"c"`
-	R      int       `msg:"r"`
-	Mods   int       `msg:"mods,omitempty"`
-	X      *int      `msg:"x,omitempty"`
-	Y      *int      `msg:"y,omitempty"`
-	TX     *int      `msg:"tx,omitempty"`
-	TY     *int      `msg:"ty,omitempty"`
-	Finger *int      `msg:"finger,omitempty"`
-	Cut    bool      `msg:"cut,omitempty"`
-	Pts    []Point   `msg:"pts,omitempty"`
-	Pr     []float32 `msg:"pr,omitempty"`
+	C      int           `msg:"c"`
+	R      int           `msg:"r"`
+	Mods   int           `msg:"mods,omitempty"`
+	X      *int          `msg:"x,omitempty"`
+	Y      *int          `msg:"y,omitempty"`
+	TX     *int          `msg:"tx,omitempty"`
+	TY     *int          `msg:"ty,omitempty"`
+	Finger *int          `msg:"finger,omitempty"`
+	Cut    bool          `msg:"cut,omitempty"`
+	Pts    []Point       `msg:"pts,omitempty"`
+	Pr     []msgp.Number `msg:"pr,omitempty"`
 }
 
 type gestureStartDetail struct {
