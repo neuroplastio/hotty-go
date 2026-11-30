@@ -7,7 +7,7 @@ package hotty
 //go:generate msgp -file wire.go -o wire_gen.go -marshal=false -tests=false -unexported
 //msgp:newtime
 //msgp:limit arrays:65536 maps:65536
-//msgp:tuple FormField
+//msgp:tuple FormField Point
 
 // Caps is what a host says about itself in its reply to a query (SPEC §4),
 // and, with only the fields that changed, in a caps event (SPEC §9).
@@ -202,14 +202,16 @@ type fitDetail struct {
 }
 
 type dragDetail struct {
-	C      int  `msg:"c"`
-	R      int  `msg:"r"`
-	Mods   int  `msg:"mods,omitempty"`
-	X      *int `msg:"x,omitempty"`
-	Y      *int `msg:"y,omitempty"`
-	TX     *int `msg:"tx,omitempty"`
-	TY     *int `msg:"ty,omitempty"`
-	Finger *int `msg:"finger,omitempty"`
+	C      int       `msg:"c"`
+	R      int       `msg:"r"`
+	Mods   int       `msg:"mods,omitempty"`
+	X      *int      `msg:"x,omitempty"`
+	Y      *int      `msg:"y,omitempty"`
+	TX     *int      `msg:"tx,omitempty"`
+	TY     *int      `msg:"ty,omitempty"`
+	Finger *int      `msg:"finger,omitempty"`
+	Pts    []Point   `msg:"pts,omitempty"`
+	Pr     []float32 `msg:"pr,omitempty"`
 }
 
 type dragStartDetail struct {
@@ -226,15 +228,17 @@ type dragStartDetail struct {
 }
 
 type dragEndDetail struct {
-	C      int  `msg:"c"`
-	R      int  `msg:"r"`
-	Mods   int  `msg:"mods,omitempty"`
-	X      *int `msg:"x,omitempty"`
-	Y      *int `msg:"y,omitempty"`
-	TX     *int `msg:"tx,omitempty"`
-	TY     *int `msg:"ty,omitempty"`
-	Finger *int `msg:"finger,omitempty"`
-	Cut    bool `msg:"cut,omitempty"`
+	C      int       `msg:"c"`
+	R      int       `msg:"r"`
+	Mods   int       `msg:"mods,omitempty"`
+	X      *int      `msg:"x,omitempty"`
+	Y      *int      `msg:"y,omitempty"`
+	TX     *int      `msg:"tx,omitempty"`
+	TY     *int      `msg:"ty,omitempty"`
+	Finger *int      `msg:"finger,omitempty"`
+	Cut    bool      `msg:"cut,omitempty"`
+	Pts    []Point   `msg:"pts,omitempty"`
+	Pr     []float32 `msg:"pr,omitempty"`
 }
 
 type gestureStartDetail struct {
@@ -296,10 +300,16 @@ type viewArea struct {
 }
 
 type commandDetail struct {
-	Name string  `msg:"name"`
-	Key  string  `msg:"key,omitempty"`
-	Text *string `msg:"text,omitempty"`
+	Name  string  `msg:"name"`
+	Key   string  `msg:"key,omitempty"`
+	Text  *string `msg:"text,omitempty"`
+	Count int     `msg:"count,omitempty"`
 }
+
+// Point is a step a precise drag went through (V11-01, provisional): X and
+// Y as Drag's, and T the whole milliseconds since the drag's dragstart, by
+// the device's event times. On the wire it is the array [x, y, t].
+type Point struct{ X, Y, T int }
 
 // FormField is one field of a submitted form: its name and its value
 // (SPEC §9). On the wire it is the array [name, value].

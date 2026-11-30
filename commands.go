@@ -177,6 +177,13 @@ type Placement struct {
 	// for a hint of the program's own, or to clear what it lit outside
 	// the surface when the pointer goes onto it (SPEC §9.4).
 	Hover Flag
+	// Paced asks the host to pace the surface's frequent events by the
+	// program's answers (P, V11-01, provisional): it holds the next drag,
+	// wheel, gesture, hover, caret, view, fit, input and repeated command
+	// until the program sends the surface anything, Ready when nothing
+	// changed, and merges what it held meanwhile. A program that sets it
+	// MUST answer each round of events.
+	Paced Flag
 	// KeepCursor leaves the cursor where it was (C=1). Otherwise the host
 	// moves it to the start of the line below the placement, as text would.
 	KeepCursor bool
@@ -213,7 +220,7 @@ func placementControl(p Placement, surface string) Control {
 	for _, f := range [...]struct {
 		key  string
 		flag Flag
-	}{{"p", p.Press}, {"f", p.Fit}, {"v", p.Hover}} {
+	}{{"p", p.Press}, {"f", p.Fit}, {"v", p.Hover}, {"P", p.Paced}} {
 		switch f.flag {
 		case On:
 			ctl = With(ctl, f.key, "1")
@@ -275,6 +282,7 @@ func PlacementOf(m Message) (Placement, error) {
 		return fail("z out of range")
 	}
 	p.Press, p.Fit, p.Hover = flagOf(m.Control, "p"), flagOf(m.Control, "f"), flagOf(m.Control, "v")
+	p.Paced = flagOf(m.Control, "P")
 	p.KeepCursor = Get(m.Control, "C") == "1"
 	p.Backdrop = Get(m.Control, "b") == "1"
 	return p, nil
@@ -855,6 +863,13 @@ func Focus(surface, target string, opts ...ReplyOption) string {
 // its value first, so a change event may come before the blur event.
 func Blur(surface string, opts ...ReplyOption) string {
 	return command(Control{{"a", "blur"}, {"s", surface}}, nil, NoReply, opts)
+}
+
+// Ready answers a round of events on a paced surface that changed nothing
+// (a=ready, V11-01, provisional): the host sends what it held. Any other
+// command to the surface answers as well.
+func Ready(surface string, opts ...ReplyOption) string {
+	return command(Control{{"a", "ready"}, {"s", surface}}, nil, NoReply, opts)
 }
 
 // Sync wraps commands in synchronized output (DEC mode 2026, SPEC §6.3):

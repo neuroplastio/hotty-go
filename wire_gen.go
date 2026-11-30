@@ -1469,6 +1469,71 @@ func (z *Op) Msgsize() (s int) {
 }
 
 // DecodeMsg implements msgp.Decodable
+func (z *Point) DecodeMsg(dc *msgp.Reader) (err error) {
+	var zb0001 uint32
+	zb0001, err = dc.ReadArrayHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitArrays {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	if zb0001 != 3 {
+		err = msgp.ArrayError{Wanted: 3, Got: zb0001}
+		return
+	}
+	z.X, err = dc.ReadInt()
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	z.Y, err = dc.ReadInt()
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	z.T, err = dc.ReadInt()
+	if err != nil {
+		err = msgp.WrapError(err, "T")
+		return
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z Point) EncodeMsg(en *msgp.Writer) (err error) {
+	// array header, size 3
+	err = en.Append(0x93)
+	if err != nil {
+		return
+	}
+	err = en.WriteInt(z.X)
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	err = en.WriteInt(z.Y)
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	err = en.WriteInt(z.T)
+	if err != nil {
+		err = msgp.WrapError(err, "T")
+		return
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z Point) Msgsize() (s int) {
+	s = 1 + msgp.IntSize + msgp.IntSize + msgp.IntSize
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
 func (z *Size) DecodeMsg(dc *msgp.Reader) (err error) {
 	var field []byte
 	_ = field
@@ -2595,6 +2660,12 @@ func (z *commandDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "count":
+			z.Count, err = dc.ReadInt()
+			if err != nil {
+				err = msgp.WrapError(err, "Count")
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2609,8 +2680,8 @@ func (z *commandDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *commandDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(3)
-	var zb0001Mask uint8 /* 3 bits */
+	zb0001Len := uint32(4)
+	var zb0001Mask uint8 /* 4 bits */
 	_ = zb0001Mask
 	if z.Key == "" {
 		zb0001Len--
@@ -2619,6 +2690,10 @@ func (z *commandDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Text == nil {
 		zb0001Len--
 		zb0001Mask |= 0x4
+	}
+	if z.Count == 0 {
+		zb0001Len--
+		zb0001Mask |= 0x8
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -2669,6 +2744,18 @@ func (z *commandDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x8) == 0 { // if not omitted
+			// write "count"
+			err = en.Append(0xa5, 0x63, 0x6f, 0x75, 0x6e, 0x74)
+			if err != nil {
+				return
+			}
+			err = en.WriteInt(z.Count)
+			if err != nil {
+				err = msgp.WrapError(err, "Count")
+				return
+			}
+		}
 	}
 	return
 }
@@ -2681,6 +2768,7 @@ func (z *commandDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.StringPrefixSize + len(*z.Text)
 	}
+	s += 6 + msgp.IntSize
 	return
 }
 
@@ -3143,6 +3231,76 @@ func (z *dragDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "pts":
+			var zb0002 uint32
+			zb0002, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Pts")
+				return
+			}
+			if zb0002 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Pts) >= int(zb0002) {
+				z.Pts = (z.Pts)[:zb0002]
+			} else {
+				z.Pts = make([]Point, zb0002)
+			}
+			for za0001 := range z.Pts {
+				var zb0003 uint32
+				zb0003, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001)
+					return
+				}
+				if zb0003 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0003 != 3 {
+					err = msgp.ArrayError{Wanted: 3, Got: zb0003}
+					return
+				}
+				z.Pts[za0001].X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "X")
+					return
+				}
+				z.Pts[za0001].Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "Y")
+					return
+				}
+				z.Pts[za0001].T, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "T")
+					return
+				}
+			}
+		case "pr":
+			var zb0004 uint32
+			zb0004, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Pr")
+				return
+			}
+			if zb0004 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Pr) >= int(zb0004) {
+				z.Pr = (z.Pr)[:zb0004]
+			} else {
+				z.Pr = make([]float32, zb0004)
+			}
+			for za0002 := range z.Pr {
+				z.Pr[za0002], err = dc.ReadFloat32()
+				if err != nil {
+					err = msgp.WrapError(err, "Pr", za0002)
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -3157,8 +3315,8 @@ func (z *dragDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *dragDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(8)
-	var zb0001Mask uint8 /* 8 bits */
+	zb0001Len := uint32(10)
+	var zb0001Mask uint16 /* 10 bits */
 	_ = zb0001Mask
 	if z.Mods == 0 {
 		zb0001Len--
@@ -3183,6 +3341,14 @@ func (z *dragDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Finger == nil {
 		zb0001Len--
 		zb0001Mask |= 0x80
+	}
+	if z.Pts == nil {
+		zb0001Len--
+		zb0001Mask |= 0x100
+	}
+	if z.Pr == nil {
+		zb0001Len--
+		zb0001Mask |= 0x200
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -3319,6 +3485,59 @@ func (z *dragDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
+			// write "pts"
+			err = en.Append(0xa3, 0x70, 0x74, 0x73)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Pts)))
+			if err != nil {
+				err = msgp.WrapError(err, "Pts")
+				return
+			}
+			for za0001 := range z.Pts {
+				// array header, size 3
+				err = en.Append(0x93)
+				if err != nil {
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].X)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "X")
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "Y")
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].T)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "T")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
+			// write "pr"
+			err = en.Append(0xa2, 0x70, 0x72)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Pr)))
+			if err != nil {
+				err = msgp.WrapError(err, "Pr")
+				return
+			}
+			for za0002 := range z.Pr {
+				err = en.WriteFloat32(z.Pr[za0002])
+				if err != nil {
+					err = msgp.WrapError(err, "Pr", za0002)
+					return
+				}
+			}
+		}
 	}
 	return
 }
@@ -3355,6 +3574,7 @@ func (z *dragDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
+	s += 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (7 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 3 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float32Size))
 	return
 }
 
@@ -3494,6 +3714,76 @@ func (z *dragEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "Cut")
 				return
 			}
+		case "pts":
+			var zb0002 uint32
+			zb0002, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Pts")
+				return
+			}
+			if zb0002 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Pts) >= int(zb0002) {
+				z.Pts = (z.Pts)[:zb0002]
+			} else {
+				z.Pts = make([]Point, zb0002)
+			}
+			for za0001 := range z.Pts {
+				var zb0003 uint32
+				zb0003, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001)
+					return
+				}
+				if zb0003 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0003 != 3 {
+					err = msgp.ArrayError{Wanted: 3, Got: zb0003}
+					return
+				}
+				z.Pts[za0001].X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "X")
+					return
+				}
+				z.Pts[za0001].Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "Y")
+					return
+				}
+				z.Pts[za0001].T, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "T")
+					return
+				}
+			}
+		case "pr":
+			var zb0004 uint32
+			zb0004, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Pr")
+				return
+			}
+			if zb0004 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Pr) >= int(zb0004) {
+				z.Pr = (z.Pr)[:zb0004]
+			} else {
+				z.Pr = make([]float32, zb0004)
+			}
+			for za0002 := range z.Pr {
+				z.Pr[za0002], err = dc.ReadFloat32()
+				if err != nil {
+					err = msgp.WrapError(err, "Pr", za0002)
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -3508,8 +3798,8 @@ func (z *dragEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(9)
-	var zb0001Mask uint16 /* 9 bits */
+	zb0001Len := uint32(11)
+	var zb0001Mask uint16 /* 11 bits */
 	_ = zb0001Mask
 	if z.Mods == 0 {
 		zb0001Len--
@@ -3538,6 +3828,14 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Cut == false {
 		zb0001Len--
 		zb0001Mask |= 0x100
+	}
+	if z.Pts == nil {
+		zb0001Len--
+		zb0001Mask |= 0x200
+	}
+	if z.Pr == nil {
+		zb0001Len--
+		zb0001Mask |= 0x400
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -3686,6 +3984,59 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
+			// write "pts"
+			err = en.Append(0xa3, 0x70, 0x74, 0x73)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Pts)))
+			if err != nil {
+				err = msgp.WrapError(err, "Pts")
+				return
+			}
+			for za0001 := range z.Pts {
+				// array header, size 3
+				err = en.Append(0x93)
+				if err != nil {
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].X)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "X")
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "Y")
+					return
+				}
+				err = en.WriteInt(z.Pts[za0001].T)
+				if err != nil {
+					err = msgp.WrapError(err, "Pts", za0001, "T")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x400) == 0 { // if not omitted
+			// write "pr"
+			err = en.Append(0xa2, 0x70, 0x72)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Pr)))
+			if err != nil {
+				err = msgp.WrapError(err, "Pr")
+				return
+			}
+			for za0002 := range z.Pr {
+				err = en.WriteFloat32(z.Pr[za0002])
+				if err != nil {
+					err = msgp.WrapError(err, "Pr", za0002)
+					return
+				}
+			}
+		}
 	}
 	return
 }
@@ -3722,7 +4073,7 @@ func (z *dragEndDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.BoolSize
+	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (7 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 3 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float32Size))
 	return
 }
 

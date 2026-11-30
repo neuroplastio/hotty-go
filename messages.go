@@ -189,6 +189,9 @@ type Command struct {
 	// has none.
 	Text    string
 	HasText bool
+	// Count is how many of the command a held key's repeats stand for, on
+	// a placement with P (V11-01, provisional): 1 otherwise.
+	Count int
 }
 
 // Cell is a cell of a surface, from 0 at its top left, as Drag.Col and
@@ -245,6 +248,15 @@ type Drag struct {
 	// t's box. HasTX and HasTY say whether the detail has them.
 	TX, TY       int
 	HasTX, HasTY bool
+	// Points are the steps a precise drag went through since the event
+	// before it, oldest first, the last at X and Y: in a drag or a dragend,
+	// on an element with path in its data-on, on a placement with P
+	// (V11-01, provisional). A coalesced drag, and every drag elsewhere,
+	// has none.
+	Points []Point
+	// Pressures are a pen's pressure at each of Points, from 0 to 1: nil
+	// for a mouse, a touch, and a host that can't read it.
+	Pressures []float32
 }
 
 // Gesture is where a gesture's centre is and its transform since the
@@ -379,12 +391,14 @@ func readDetail(e *Event) {
 		var d dragDetail
 		if decodeBody(b, &d) {
 			readDrag(e, d)
+			e.Drag.Points, e.Drag.Pressures = d.Pts, d.Pr
 		}
 	case EventDragEnd:
 		var d dragEndDetail
 		if decodeBody(b, &d) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
+			e.Drag.Points, e.Drag.Pressures = d.Pts, d.Pr
 		}
 	case EventGestureStart:
 		var d gestureStartDetail
@@ -434,7 +448,7 @@ func readDetail(e *Event) {
 	case EventCommand:
 		var d commandDetail
 		if decodeBody(b, &d) && d.Name != "" {
-			e.Command = &Command{Name: d.Name, Key: d.Key}
+			e.Command = &Command{Name: d.Name, Key: d.Key, Count: max(d.Count, 1)}
 			if d.Text != nil {
 				e.Command.Text, e.Command.HasText = *d.Text, true
 			}
@@ -608,8 +622,9 @@ func detailOf(e Event) []byte {
 		case EventDragStart:
 			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
 		case EventDragEnd:
-			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut}
+			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressures}
 		default:
+			dd.Pts, dd.Pr = g.Points, g.Pressures
 			d = &dd
 		}
 	case EventGestureStart, EventGesture, EventGestureEnd:
@@ -656,6 +671,9 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		c := commandDetail{Name: e.Command.Name, Key: e.Command.Key}
+		if e.Command.Count > 1 {
+			c.Count = e.Command.Count
+		}
 		if e.Command.HasText {
 			c.Text = &e.Command.Text
 		}
