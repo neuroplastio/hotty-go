@@ -67,6 +67,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func PlaceAt(surface string, x, y int, p Placement, opts ...ReplyOption) string`](#PlaceAt)
 - [`func PointerKind(pointer string) string`](#PointerKind)
 - [`func Query(n int, opts ...QueryOption) string`](#Query)
+- [`func Ready(surface string, opts ...ReplyOption) string`](#Ready)
 - [`func RemoveAttr(surface, target, name string, opts ...ReplyOption) string`](#RemoveAttr)
 - [`func ReplyCaps(n string, caps Caps) string`](#ReplyCaps)
 - [`func ReplyDeltaErr(n, surface string, op int, code, detail string) string`](#ReplyDeltaErr)
@@ -194,6 +195,10 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`type Platform`](#Platform)
   - [`func PlatformOf(c Caps) Platform`](#PlatformOf)
   - [`func (p Platform) ReadKey(name string) (canonical string, ok bool)`](#Platform.ReadKey)
+- [`type Point`](#Point)
+  - [`func (z *Point) DecodeMsg(dc *msgp.Reader) (err error)`](#Point.DecodeMsg)
+  - [`func (z Point) EncodeMsg(en *msgp.Writer) (err error)`](#Point.EncodeMsg)
+  - [`func (z Point) Msgsize() (s int)`](#Point.Msgsize)
 - [`type QueryOption`](#QueryOption)
   - [`func Late() QueryOption`](#Late)
 - [`type Quiet`](#Quiet)
@@ -714,6 +719,14 @@ func Query(n int, opts ...QueryOption) string
 
 Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.9,0.10, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
 
+## <a id="Ready"></a>func Ready
+
+```go
+func Ready(surface string, opts ...ReplyOption) string
+```
+
+Ready answers a round of events on a paced surface that changed nothing (a=ready, V11-01, provisional): the host sends what it held. Any other command to the surface answers as well.
+
 ## <a id="RemoveAttr"></a>func RemoveAttr
 
 ```go
@@ -1154,6 +1167,9 @@ type Command struct {
 	// has none.
 	Text    string
 	HasText bool
+	// Count is how many of the command a held key's repeats stand for, on
+	// a placement with P (V11-01, provisional): 1 otherwise.
+	Count int
 }
 ```
 
@@ -1378,6 +1394,15 @@ type Drag struct {
 	// t's box. HasTX and HasTY say whether the detail has them.
 	TX, TY       int
 	HasTX, HasTY bool
+	// Points are the steps a precise drag went through since the event
+	// before it, oldest first, the last at X and Y: in a drag or a dragend,
+	// on an element with path in its data-on, on a placement with P
+	// (V11-01, provisional). A coalesced drag, and every drag elsewhere,
+	// has none.
+	Points []Point
+	// Pressures are a pen's pressure at each of Points, from 0 to 1: nil
+	// for a mouse, a touch, and a host that can't read it.
+	Pressures []float64
 }
 ```
 
@@ -1466,7 +1491,8 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's.
+	// Drag is a dragstart's, a drag's or a dragend's; and a tap's press's
+	// steps in t, for a t with data-steps (X and Y only; V11, provisional).
 	Drag *Drag
 	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
 	// §9.8); nil when the detail has no c or r.
@@ -2148,6 +2174,13 @@ type Placement struct {
 	// for a hint of the program's own, or to clear what it lit outside
 	// the surface when the pointer goes onto it (SPEC §9.4).
 	Hover Flag
+	// Paced asks the host to pace the surface's frequent events by the
+	// program's answers (P, V11-01, provisional): it holds the next drag,
+	// wheel, gesture, hover, caret, view, fit, input and repeated command
+	// until the program sends the surface anything, Ready when nothing
+	// changed, and merges what it held meanwhile. A program that sets it
+	// MUST answer each round of events.
+	Paced Flag
 	// KeepCursor leaves the cursor where it was (C=1). Otherwise the host
 	// moves it to the start of the line below the placement, as text would.
 	KeepCursor bool
@@ -2204,6 +2237,38 @@ func (p Platform) ReadKey(name string) (canonical string, ok bool)
 ```
 
 ReadKey reads a key's name as the Platform reads it (SPEC §10.4): as ParseKey does, with mod standing for the Platform's, so that where Mod is ctrl "mod+a" and "ctrl+a" read alike, and where it is super they are two keys. A menu's items (MenuItem.Key, MenuLevelOf) compare with the keys typed this way. ok is false for a name that does not parse, "mod+ctrl+a" among them.
+
+## <a id="Point"></a>type Point
+
+```go
+type Point struct{ X, Y, T int }
+```
+
+Point is a step a precise drag went through (V11-01, provisional): X and Y as Drag's, and T the whole milliseconds since the drag's dragstart, by the device's event times. On the wire it is the array \[x, y, t].
+
+### <a id="Point.DecodeMsg"></a>func (*Point) DecodeMsg
+
+```go
+func (z *Point) DecodeMsg(dc *msgp.Reader) (err error)
+```
+
+DecodeMsg implements msgp.Decodable
+
+### <a id="Point.EncodeMsg"></a>func (Point) EncodeMsg
+
+```go
+func (z Point) EncodeMsg(en *msgp.Writer) (err error)
+```
+
+EncodeMsg implements msgp.Encodable
+
+### <a id="Point.Msgsize"></a>func (Point) Msgsize
+
+```go
+func (z Point) Msgsize() (s int)
+```
+
+Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 
 ## <a id="QueryOption"></a>type QueryOption
 

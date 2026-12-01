@@ -161,6 +161,8 @@ type pressDetail struct {
 	Button  int    `msg:"button,omitempty"`
 	C       *int   `msg:"c,omitempty"`
 	R       *int   `msg:"r,omitempty"`
+	X       *int   `msg:"x,omitempty"`
+	Y       *int   `msg:"y,omitempty"`
 }
 
 type contextMenuDetail struct {

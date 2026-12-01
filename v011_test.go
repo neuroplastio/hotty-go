@@ -6,8 +6,8 @@ import (
 )
 
 // V11-01's provisional wire: a precise drag's points and pressures, a
-// dragend's tail, a command's count, the P flag and a=ready go out and
-// come back as they were.
+// dragend's tail, a command's count, a tap's steps on its press, the P
+// flag and a=ready go out and come back as they were.
 func TestPacedWire(t *testing.T) {
 	for _, e := range []Event{
 		{Surface: "b", Kind: EventDrag, Target: "c", Drag: &Drag{Col: 3, Row: 4, X: 12, Y: 9, HasX: true, HasY: true,
@@ -15,6 +15,8 @@ func TestPacedWire(t *testing.T) {
 		{Surface: "b", Kind: EventDragEnd, Target: "c", Drag: &Drag{Col: 3, Row: 4, X: 13, Y: 9, HasX: true, HasY: true,
 			Points: []Point{{13, 9, 5}}}},
 		{Kind: EventCommand, Command: &Command{Name: "undo", Key: "ctrl+z", Count: 4}},
+		// A tap's press with its steps in t.
+		{Surface: "b", Kind: EventPress, Target: "c", Pointer: PointerTouch, Drag: &Drag{X: 6, Y: 3, HasX: true, HasY: true}},
 	} {
 		e.Detail = nil
 		got, ok := EventOf(decodeOne(t, EncodeEvent(e)))

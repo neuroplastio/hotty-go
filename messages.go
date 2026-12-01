@@ -136,7 +136,8 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's.
+	// Drag is a dragstart's, a drag's or a dragend's; and a tap's press's
+	// steps in t, for a t with data-steps (X and Y only; V11, provisional).
 	Drag *Drag
 	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
 	// §9.8); nil when the detail has no c or r.
@@ -337,6 +338,17 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Area, e.Mods, e.Button, e.Pointer = d.Area, d.Mods, d.Button, d.Pointer
 			readPointerCell(e, d.C, d.R)
+			// A tap's steps in t, for a t with data-steps (V11,
+			// provisional): kept in Drag, as a drag's.
+			if d.X != nil || d.Y != nil {
+				e.Drag = &Drag{}
+				if d.X != nil {
+					e.Drag.X, e.Drag.HasX = *d.X, true
+				}
+				if d.Y != nil {
+					e.Drag.Y, e.Drag.HasY = *d.Y, true
+				}
+			}
 		}
 	case EventContextMenu:
 		var d contextMenuDetail
@@ -588,6 +600,9 @@ func detailOf(e Event) []byte {
 		switch e.Kind {
 		case EventPress:
 			p := pressDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, Button: e.Button, C: c, R: r}
+			if g := e.Drag; g != nil {
+				p.X, p.Y = stepOf(g.X, g.HasX), stepOf(g.Y, g.HasY)
+			}
 			if p == (pressDetail{}) {
 				return nil
 			}
