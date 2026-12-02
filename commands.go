@@ -177,13 +177,6 @@ type Placement struct {
 	// for a hint of the program's own, or to clear what it lit outside
 	// the surface when the pointer goes onto it (SPEC §9.4).
 	Hover Flag
-	// Paced asks the host to pace the surface's frequent events by the
-	// program's answers (P, V11-01, provisional): it holds the next drag,
-	// wheel, gesture, hover, caret, view, fit, input and repeated command
-	// until the program sends the surface anything, Ready when nothing
-	// changed, and merges what it held meanwhile. A program that sets it
-	// MUST answer each round of events.
-	Paced Flag
 	// KeepCursor leaves the cursor where it was (C=1). Otherwise the host
 	// moves it to the start of the line below the placement, as text would.
 	KeepCursor bool
@@ -195,9 +188,17 @@ type Placement struct {
 	// A host without FeatureBackdrop ignores it and draws the surface over
 	// the text, so a program sets it only where HasFeature says so.
 	//
-	// It is the last of the fields, as SDK.md's names list them (Appendix
-	// A), though b goes out after z.
+	// It is the last of the fields but Pace, as SDK.md's names list them
+	// (Appendix A), though b goes out after z.
 	Backdrop bool
+	// Pace asks the host to pace the surface's frequent events by the
+	// program's answers (pace, SPEC §9.10): while a round of them is out,
+	// it holds the next drag, move, wheel, gesture, hover, caret, view, fit
+	// and input, and merges them, until a command to the surface carries
+	// an ack that covers the round. A program that sets it MUST answer
+	// each round it reads: the SDK layer's Acks count for it, and Ready
+	// answers when nothing else goes to the surface. It goes out after v.
+	Pace Flag
 }
 
 func placementControl(p Placement, surface string) Control {
@@ -220,7 +221,7 @@ func placementControl(p Placement, surface string) Control {
 	for _, f := range [...]struct {
 		key  string
 		flag Flag
-	}{{"p", p.Press}, {"f", p.Fit}, {"v", p.Hover}, {"P", p.Paced}} {
+	}{{"p", p.Press}, {"f", p.Fit}, {"v", p.Hover}, {"pace", p.Pace}} {
 		switch f.flag {
 		case On:
 			ctl = With(ctl, f.key, "1")
@@ -282,7 +283,7 @@ func PlacementOf(m Message) (Placement, error) {
 		return fail("z out of range")
 	}
 	p.Press, p.Fit, p.Hover = flagOf(m.Control, "p"), flagOf(m.Control, "f"), flagOf(m.Control, "v")
-	p.Paced = flagOf(m.Control, "P")
+	p.Pace = flagOf(m.Control, "pace")
 	p.KeepCursor = Get(m.Control, "C") == "1"
 	p.Backdrop = Get(m.Control, "b") == "1"
 	return p, nil
@@ -865,11 +866,19 @@ func Blur(surface string, opts ...ReplyOption) string {
 	return command(Control{{"a", "blur"}, {"s", surface}}, nil, NoReply, opts)
 }
 
-// Ready answers a round of events on a paced surface that changed nothing
-// (a=ready, V11-01, provisional): the host sends what it held. Any other
-// command to the surface answers as well.
+// Ready answers the events of a paced surface the program has read, and
+// changes nothing (a=ready, SPEC §9.10): what its Ack covers. With no
+// surface it answers the terminal's stream, the events with no surface.
+// Any other command answers by its ack as well, so a program sends Ready
+// only when it has nothing else to send. Without Ack it answers nothing:
+// Acks.Stamp gives it one. It goes only to a 0.11 host, which a 0.10
+// host answers EINVAL.
 func Ready(surface string, opts ...ReplyOption) string {
-	return command(Control{{"a", "ready"}, {"s", surface}}, nil, NoReply, opts)
+	ctl := Control{{"a", "ready"}}
+	if surface != "" {
+		ctl = append(ctl, KV{"s", surface})
+	}
+	return command(ctl, nil, NoReply, opts)
 }
 
 // Sync wraps commands in synchronized output (DEC mode 2026, SPEC §6.3):
@@ -884,10 +893,36 @@ func Sync(cmds ...string) string {
 // bytes, and the terminal's menus send them with no key. Each Edit replaces
 // the last; none takes nothing. It holds for the screen it is sent on: a
 // full-screen program sends it after switching to the alternate screen,
-// and leaving it drops it.
-func Edit(names []string, opts ...ReplyOption) string {
-	return command(Control{{"a", "edit"}, {"take", strings.Join(names, ",")}}, nil, NoReply, opts)
+// and leaving it drops it. With Pace, a held key's repeats are paced.
+func Edit(names []string, opts ...EditOption) string {
+	ctl := Control{{"a", "edit"}, {"take", strings.Join(names, ",")}}
+	var replies []ReplyOption
+	for _, o := range opts {
+		if r, ok := o.(ReplyOption); ok {
+			replies = append(replies, r)
+			continue
+		}
+		o.edit(&ctl)
+	}
+	return command(ctl, nil, NoReply, replies)
 }
+
+// EditOption is an option of Edit: a ReplyOption, or Pace.
+type EditOption interface{ edit(*Control) }
+
+// edit does nothing: Edit takes its reply options apart from the others.
+func (ReplyOption) edit(*Control) {}
+
+type paced struct{}
+
+func (paced) edit(c *Control) { set(c, "pace", "1") }
+
+// Pace paces a held key's repeats by the program's answers (pace=1, SPEC
+// §10.6): while the terminal's stream has a round out, the host holds the
+// next repeat and merges those after it into one command with Times. The
+// program answers the stream as it answers a paced surface (Ready with no
+// surface). Like the commands taken, it belongs to the screen.
+func Pace() EditOption { return paced{} }
 
 // Menu tells the host what the program can do now (SPEC §10.7): its menu, a
 // tree of actions with the keys that reach them and the names a pick sends.

@@ -1494,9 +1494,9 @@ func (z *Point) DecodeMsg(dc *msgp.Reader) (err error) {
 		err = msgp.WrapError(err, "Y")
 		return
 	}
-	z.T, err = dc.ReadInt()
+	z.MS, err = dc.ReadInt()
 	if err != nil {
-		err = msgp.WrapError(err, "T")
+		err = msgp.WrapError(err, "MS")
 		return
 	}
 	return
@@ -1519,9 +1519,9 @@ func (z Point) EncodeMsg(en *msgp.Writer) (err error) {
 		err = msgp.WrapError(err, "Y")
 		return
 	}
-	err = en.WriteInt(z.T)
+	err = en.WriteInt(z.MS)
 	if err != nil {
-		err = msgp.WrapError(err, "T")
+		err = msgp.WrapError(err, "MS")
 		return
 	}
 	return
@@ -1865,6 +1865,42 @@ func (z *auxClickDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "x":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+				z.X = nil
+			} else {
+				if z.X == nil {
+					z.X = new(int)
+				}
+				*z.X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		case "y":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+				z.Y = nil
+			} else {
+				if z.Y == nil {
+					z.Y = new(int)
+				}
+				*z.Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -1879,8 +1915,8 @@ func (z *auxClickDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *auxClickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(8)
-	var zb0001Mask uint8 /* 8 bits */
+	zb0001Len := uint32(10)
+	var zb0001Mask uint16 /* 10 bits */
 	_ = zb0001Mask
 	if z.Area == nil {
 		zb0001Len--
@@ -1913,6 +1949,14 @@ func (z *auxClickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Value == nil {
 		zb0001Len--
 		zb0001Mask |= 0x80
+	}
+	if z.X == nil {
+		zb0001Len--
+		zb0001Mask |= 0x100
+	}
+	if z.Y == nil {
+		zb0001Len--
+		zb0001Mask |= 0x200
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -2053,6 +2097,44 @@ func (z *auxClickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
+			// write "x"
+			err = en.Append(0xa1, 0x78)
+			if err != nil {
+				return
+			}
+			if z.X == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.X)
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
+			// write "y"
+			err = en.Append(0xa1, 0x79)
+			if err != nil {
+				return
+			}
+			if z.Y == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
+		}
 	}
 	return
 }
@@ -2088,6 +2170,18 @@ func (z *auxClickDetail) Msgsize() (s int) {
 		s += msgp.NilSize
 	} else {
 		s += msgp.StringPrefixSize + len(*z.Value)
+	}
+	s += 2
+	if z.X == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.Y == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
 	}
 	return
 }
@@ -2435,6 +2529,42 @@ func (z *clickDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "Count")
 				return
 			}
+		case "x":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+				z.X = nil
+			} else {
+				if z.X == nil {
+					z.X = new(int)
+				}
+				*z.X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		case "y":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+				z.Y = nil
+			} else {
+				if z.Y == nil {
+					z.Y = new(int)
+				}
+				*z.Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2449,8 +2579,8 @@ func (z *clickDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *clickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(7)
-	var zb0001Mask uint8 /* 7 bits */
+	zb0001Len := uint32(9)
+	var zb0001Mask uint16 /* 9 bits */
 	_ = zb0001Mask
 	if z.Area == nil {
 		zb0001Len--
@@ -2479,6 +2609,14 @@ func (z *clickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Count == 0 {
 		zb0001Len--
 		zb0001Mask |= 0x40
+	}
+	if z.X == nil {
+		zb0001Len--
+		zb0001Mask |= 0x80
+	}
+	if z.Y == nil {
+		zb0001Len--
+		zb0001Mask |= 0x100
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -2586,6 +2724,44 @@ func (z *clickDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
+		if (zb0001Mask & 0x80) == 0 { // if not omitted
+			// write "x"
+			err = en.Append(0xa1, 0x78)
+			if err != nil {
+				return
+			}
+			if z.X == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.X)
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
+			// write "y"
+			err = en.Append(0xa1, 0x79)
+			if err != nil {
+				return
+			}
+			if z.Y == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
+		}
 	}
 	return
 }
@@ -2604,7 +2780,18 @@ func (z *clickDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.StringPrefixSize + len(*z.Href)
 	}
-	s += 4 + msgp.StringPrefixSize + len(z.URL) + 6 + msgp.StringPrefixSize + len(z.Value) + 6 + msgp.IntSize
+	s += 4 + msgp.StringPrefixSize + len(z.URL) + 6 + msgp.StringPrefixSize + len(z.Value) + 6 + msgp.IntSize + 2
+	if z.X == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.Y == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
 	return
 }
 
@@ -2660,10 +2847,10 @@ func (z *commandDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
-		case "count":
-			z.Count, err = dc.ReadInt()
+		case "times":
+			z.Times, err = dc.ReadInt()
 			if err != nil {
-				err = msgp.WrapError(err, "Count")
+				err = msgp.WrapError(err, "Times")
 				return
 			}
 		default:
@@ -2691,7 +2878,7 @@ func (z *commandDetail) EncodeMsg(en *msgp.Writer) (err error) {
 		zb0001Len--
 		zb0001Mask |= 0x4
 	}
-	if z.Count == 0 {
+	if z.Times == 0 {
 		zb0001Len--
 		zb0001Mask |= 0x8
 	}
@@ -2745,14 +2932,14 @@ func (z *commandDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			}
 		}
 		if (zb0001Mask & 0x8) == 0 { // if not omitted
-			// write "count"
-			err = en.Append(0xa5, 0x63, 0x6f, 0x75, 0x6e, 0x74)
+			// write "times"
+			err = en.Append(0xa5, 0x74, 0x69, 0x6d, 0x65, 0x73)
 			if err != nil {
 				return
 			}
-			err = en.WriteInt(z.Count)
+			err = en.WriteInt(z.Times)
 			if err != nil {
-				err = msgp.WrapError(err, "Count")
+				err = msgp.WrapError(err, "Times")
 				return
 			}
 		}
@@ -2860,6 +3047,42 @@ func (z *contextMenuDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "x":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+				z.X = nil
+			} else {
+				if z.X == nil {
+					z.X = new(int)
+				}
+				*z.X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		case "y":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+				z.Y = nil
+			} else {
+				if z.Y == nil {
+					z.Y = new(int)
+				}
+				*z.Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -2874,8 +3097,8 @@ func (z *contextMenuDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *contextMenuDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(5)
-	var zb0001Mask uint8 /* 5 bits */
+	zb0001Len := uint32(7)
+	var zb0001Mask uint8 /* 7 bits */
 	_ = zb0001Mask
 	if z.Area == nil {
 		zb0001Len--
@@ -2896,6 +3119,14 @@ func (z *contextMenuDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.R == nil {
 		zb0001Len--
 		zb0001Mask |= 0x10
+	}
+	if z.X == nil {
+		zb0001Len--
+		zb0001Mask |= 0x20
+	}
+	if z.Y == nil {
+		zb0001Len--
+		zb0001Mask |= 0x40
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -2986,6 +3217,44 @@ func (z *contextMenuDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
+			// write "x"
+			err = en.Append(0xa1, 0x78)
+			if err != nil {
+				return
+			}
+			if z.X == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.X)
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x40) == 0 { // if not omitted
+			// write "y"
+			err = en.Append(0xa1, 0x79)
+			if err != nil {
+				return
+			}
+			if z.Y == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
+		}
 	}
 	return
 }
@@ -3006,6 +3275,18 @@ func (z *contextMenuDetail) Msgsize() (s int) {
 	}
 	s += 2
 	if z.R == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.X == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.Y == nil {
 		s += msgp.NilSize
 	} else {
 		s += msgp.IntSize
@@ -3272,13 +3553,13 @@ func (z *dragDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					err = msgp.WrapError(err, "Pts", za0001, "Y")
 					return
 				}
-				z.Pts[za0001].T, err = dc.ReadInt()
+				z.Pts[za0001].MS, err = dc.ReadInt()
 				if err != nil {
-					err = msgp.WrapError(err, "Pts", za0001, "T")
+					err = msgp.WrapError(err, "Pts", za0001, "MS")
 					return
 				}
 			}
-		case "pr":
+		case "pressure":
 			var zb0004 uint32
 			zb0004, err = dc.ReadArrayHeader()
 			if err != nil {
@@ -3512,16 +3793,16 @@ func (z *dragDetail) EncodeMsg(en *msgp.Writer) (err error) {
 					err = msgp.WrapError(err, "Pts", za0001, "Y")
 					return
 				}
-				err = en.WriteInt(z.Pts[za0001].T)
+				err = en.WriteInt(z.Pts[za0001].MS)
 				if err != nil {
-					err = msgp.WrapError(err, "Pts", za0001, "T")
+					err = msgp.WrapError(err, "Pts", za0001, "MS")
 					return
 				}
 			}
 		}
 		if (zb0001Mask & 0x200) == 0 { // if not omitted
-			// write "pr"
-			err = en.Append(0xa2, 0x70, 0x72)
+			// write "pressure"
+			err = en.Append(0xa8, 0x70, 0x72, 0x65, 0x73, 0x73, 0x75, 0x72, 0x65)
 			if err != nil {
 				return
 			}
@@ -3574,7 +3855,7 @@ func (z *dragDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (7 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 3 + msgp.ArrayHeaderSize
+	s += 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize
 	for za0002 := range z.Pr {
 		s += z.Pr[za0002].Msgsize()
 	}
@@ -3758,13 +4039,13 @@ func (z *dragEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					err = msgp.WrapError(err, "Pts", za0001, "Y")
 					return
 				}
-				z.Pts[za0001].T, err = dc.ReadInt()
+				z.Pts[za0001].MS, err = dc.ReadInt()
 				if err != nil {
-					err = msgp.WrapError(err, "Pts", za0001, "T")
+					err = msgp.WrapError(err, "Pts", za0001, "MS")
 					return
 				}
 			}
-		case "pr":
+		case "pressure":
 			var zb0004 uint32
 			zb0004, err = dc.ReadArrayHeader()
 			if err != nil {
@@ -4014,16 +4295,16 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 					err = msgp.WrapError(err, "Pts", za0001, "Y")
 					return
 				}
-				err = en.WriteInt(z.Pts[za0001].T)
+				err = en.WriteInt(z.Pts[za0001].MS)
 				if err != nil {
-					err = msgp.WrapError(err, "Pts", za0001, "T")
+					err = msgp.WrapError(err, "Pts", za0001, "MS")
 					return
 				}
 			}
 		}
 		if (zb0001Mask & 0x400) == 0 { // if not omitted
-			// write "pr"
-			err = en.Append(0xa2, 0x70, 0x72)
+			// write "pressure"
+			err = en.Append(0xa8, 0x70, 0x72, 0x65, 0x73, 0x73, 0x75, 0x72, 0x65)
 			if err != nil {
 				return
 			}
@@ -4076,7 +4357,7 @@ func (z *dragEndDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (7 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 3 + msgp.ArrayHeaderSize
+	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize
 	for za0002 := range z.Pr {
 		s += z.Pr[za0002].Msgsize()
 	}
@@ -5972,6 +6253,317 @@ func (z *inputDetail) EncodeMsg(en *msgp.Writer) (err error) {
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *inputDetail) Msgsize() (s int) {
 	s = 1 + 6 + msgp.StringPrefixSize + len(z.Value) + 4 + msgp.IntSize + 4 + msgp.ArrayHeaderSize + (len(z.Sel) * (msgp.IntSize))
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
+func (z *moveDetail) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "c":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "C")
+					return
+				}
+				z.C = nil
+			} else {
+				if z.C == nil {
+					z.C = new(int)
+				}
+				*z.C, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "C")
+					return
+				}
+			}
+		case "r":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "R")
+					return
+				}
+				z.R = nil
+			} else {
+				if z.R == nil {
+					z.R = new(int)
+				}
+				*z.R, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "R")
+					return
+				}
+			}
+		case "mods":
+			z.Mods, err = dc.ReadInt()
+			if err != nil {
+				err = msgp.WrapError(err, "Mods")
+				return
+			}
+		case "pointer":
+			z.Pointer, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "Pointer")
+				return
+			}
+		case "x":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+				z.X = nil
+			} else {
+				if z.X == nil {
+					z.X = new(int)
+				}
+				*z.X, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		case "y":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+				z.Y = nil
+			} else {
+				if z.Y == nil {
+					z.Y = new(int)
+				}
+				*z.Y, err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
+		case "out":
+			z.Out, err = dc.ReadBool()
+			if err != nil {
+				err = msgp.WrapError(err, "Out")
+				return
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z *moveDetail) EncodeMsg(en *msgp.Writer) (err error) {
+	// check for omitted fields
+	zb0001Len := uint32(7)
+	var zb0001Mask uint8 /* 7 bits */
+	_ = zb0001Mask
+	if z.C == nil {
+		zb0001Len--
+		zb0001Mask |= 0x1
+	}
+	if z.R == nil {
+		zb0001Len--
+		zb0001Mask |= 0x2
+	}
+	if z.Mods == 0 {
+		zb0001Len--
+		zb0001Mask |= 0x4
+	}
+	if z.Pointer == "" {
+		zb0001Len--
+		zb0001Mask |= 0x8
+	}
+	if z.X == nil {
+		zb0001Len--
+		zb0001Mask |= 0x10
+	}
+	if z.Y == nil {
+		zb0001Len--
+		zb0001Mask |= 0x20
+	}
+	if z.Out == false {
+		zb0001Len--
+		zb0001Mask |= 0x40
+	}
+	// variable map header, size zb0001Len
+	err = en.Append(0x80 | uint8(zb0001Len))
+	if err != nil {
+		return
+	}
+
+	// skip if no fields are to be emitted
+	if zb0001Len != 0 {
+		if (zb0001Mask & 0x1) == 0 { // if not omitted
+			// write "c"
+			err = en.Append(0xa1, 0x63)
+			if err != nil {
+				return
+			}
+			if z.C == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.C)
+				if err != nil {
+					err = msgp.WrapError(err, "C")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x2) == 0 { // if not omitted
+			// write "r"
+			err = en.Append(0xa1, 0x72)
+			if err != nil {
+				return
+			}
+			if z.R == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.R)
+				if err != nil {
+					err = msgp.WrapError(err, "R")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x4) == 0 { // if not omitted
+			// write "mods"
+			err = en.Append(0xa4, 0x6d, 0x6f, 0x64, 0x73)
+			if err != nil {
+				return
+			}
+			err = en.WriteInt(z.Mods)
+			if err != nil {
+				err = msgp.WrapError(err, "Mods")
+				return
+			}
+		}
+		if (zb0001Mask & 0x8) == 0 { // if not omitted
+			// write "pointer"
+			err = en.Append(0xa7, 0x70, 0x6f, 0x69, 0x6e, 0x74, 0x65, 0x72)
+			if err != nil {
+				return
+			}
+			err = en.WriteString(z.Pointer)
+			if err != nil {
+				err = msgp.WrapError(err, "Pointer")
+				return
+			}
+		}
+		if (zb0001Mask & 0x10) == 0 { // if not omitted
+			// write "x"
+			err = en.Append(0xa1, 0x78)
+			if err != nil {
+				return
+			}
+			if z.X == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.X)
+				if err != nil {
+					err = msgp.WrapError(err, "X")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
+			// write "y"
+			err = en.Append(0xa1, 0x79)
+			if err != nil {
+				return
+			}
+			if z.Y == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteInt(*z.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Y")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x40) == 0 { // if not omitted
+			// write "out"
+			err = en.Append(0xa3, 0x6f, 0x75, 0x74)
+			if err != nil {
+				return
+			}
+			err = en.WriteBool(z.Out)
+			if err != nil {
+				err = msgp.WrapError(err, "Out")
+				return
+			}
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z *moveDetail) Msgsize() (s int) {
+	s = 1 + 2
+	if z.C == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.R == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 5 + msgp.IntSize + 8 + msgp.StringPrefixSize + len(z.Pointer) + 2
+	if z.X == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 2
+	if z.Y == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.IntSize
+	}
+	s += 4 + msgp.BoolSize
 	return
 }
 

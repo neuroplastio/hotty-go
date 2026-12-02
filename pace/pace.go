@@ -1,21 +1,28 @@
 // Package pace paces a surface's frequent events by the program's answers,
-// as a host does for a surface placed with P=1. After a round of events
-// goes out, the next drag, wheel, gesture, hover, caret, view, fit and
-// input are held, and merged, until the program sends the surface anything
-// (a=ready when nothing changed). One answer releases all of them. Every
-// other event, of any surface or none, sends what is held first, then
-// itself, so a merged event never jumps one.
+// as a host does for a surface placed with pace=1 (SPEC §9.10). While a
+// surface has its window of rounds out, its next drag, move, wheel,
+// gesture, hover, caret, view, fit and input are held, and merged, until a
+// command to the surface carries an ack that covers a round (a=ready when
+// nothing changed). The terminal's stream, the events with no surface, is
+// paced the same way after an a=edit with pace=1: its held kind is a
+// repeated command, merged with Times. Every other event, and anything the
+// host writes to the program's input (Flush), sends what is held first,
+// for every surface and the stream, so a merged event never jumps one.
+//
+// The pacer counts the events it sends each surface, and the stream, as
+// the program's acks count them: every event with the surface's s from
+// the a=doc that creates it, paced or not, a merged event as one. So it
+// sees every event the host sends (Pace) and every command the program
+// sends (Command).
 //
 // Drags merge per element and finger: coalesced, the last step; precise
 // (path beside drag in the element's data-on), every step since the last
-// sent, in Drag.Points, with T the milliseconds since the drag's
+// sent, in Drag.Points, with MS the milliseconds since the drag's
 // dragstart. A dragend carries the steps since the last sent.
 //
-// On a far link one round in flight bounds the input rate by the round
-// trip, so a surface keeps up to a window of rounds in flight (Window):
-// the shortest answer latency over the pace the program answers at, at
-// most one round a frame. Locally, or for a program slower than its link,
-// that is one.
+// On a far link one round out bounds the input rate by the round trip, so
+// a surface keeps up to a window of rounds out (Window, HOST.md §6).
+// Locally, or for a program slower than its link, that is one.
 //
 // The time is always passed in: nothing here reads the clock. A caller
 // calls Pace with the host's events as they come; with none right after each
@@ -34,22 +41,36 @@ import (
 // DefaultFrame is a frame at 60 Hz, the frame of a Pacer whose Frame is 0.
 const DefaultFrame = time.Second / 60
 
-// held are the kinds a paced surface holds while the program hasn't
-// answered.
+// held are the kinds a paced surface holds while its window is full. A
+// hover and a move with Out are never held.
 var held = [...]string{
-	hotty.EventDrag, hotty.EventWheel, hotty.EventGesture, hotty.EventHover,
-	hotty.EventCaret, hotty.EventView, hotty.EventFit, hotty.EventInput,
+	hotty.EventDrag, hotty.EventMove, hotty.EventWheel, hotty.EventGesture,
+	hotty.EventHover, hotty.EventCaret, hotty.EventView, hotty.EventFit,
+	hotty.EventInput,
 }
 
-func isHeld(kind string) bool { return slices.Contains(held[:], kind) }
+// isHeld reports whether e is of a held kind: on a surface, one of held;
+// on the stream, a repeated command.
+func isHeld(e hotty.Event, repeat bool) bool {
+	switch {
+	case e.Surface == "":
+		return e.Kind == hotty.EventCommand && e.Command != nil && repeat
+	case e.Kind == hotty.EventHover && e.Hover != nil && e.Hover.Out,
+		e.Kind == hotty.EventMove && e.Move != nil && e.Move.Out:
+		return false
+	}
+	return slices.Contains(held[:], e.Kind)
+}
 
 // Meta is what the device said of the input under way: its event time in
-// ms, on a clock of the platform's, and a pen's pressure.
+// ms, on a clock of the platform's, a pen's pressure, and whether a key is
+// a held key's repeat.
 type Meta struct {
 	Time        uint32
 	HasTime     bool
 	Pressure    float64
 	HasPressure bool
+	Repeat      bool
 }
 
 // start is when a drag started: on the pacer's clock, and on the device's.
@@ -57,13 +78,6 @@ type start struct {
 	at        time.Time
 	device    uint32
 	hasDevice bool
-}
-
-// key is what an event merges with: its kind, element and finger, -1 for
-// none.
-type key struct {
-	kind, target string
-	finger       int
 }
 
 type dragKey struct {
@@ -76,23 +90,32 @@ type fingerKey struct {
 	finger int
 }
 
-// Pacer paces the events of the surfaces placed with P=1. Its zero value
-// is ready to use. It is not safe for concurrent use.
+// Pacer paces the events of the surfaces placed with pace=1, and of the
+// terminal's stream after an a=edit with pace=1. Its zero value is ready
+// to use. It is not safe for concurrent use.
 type Pacer struct {
 	// Frame is how long a frame of the display shows: a surface sends at
-	// most one round a frame while another is in flight. 0 is DefaultFrame.
+	// most one round a frame while another is out. 0 is DefaultFrame.
 	Frame time.Duration
+	// Window, when above 0, is the most rounds a surface keeps out, as a
+	// test host keeps it at one (SPEC §16).
+	Window int
 
 	// OnFlush, when set, is told of each flush: the events that went, how
-	// many events they stand for, and how long the oldest was held.
+	// many events they stand for, and how long the oldest was held. The
+	// stream's surface is "".
 	OnFlush func(surface string, events, merged int, hold time.Duration)
 	// OnWindow, when set, is told when a surface's window changes, with
 	// the latency and the program's pace it was set from.
 	OnWindow func(surface string, w int, base, gap time.Duration)
 
+	// surfaces are the paced ones, by name; the stream is "".
 	surfaces map[string]*paced
+	// counts are the events sent each surface, and the stream under "":
+	// what an ack counts.
+	counts map[string]int
 	// starts are when each drag started, by surface, element and finger:
-	// a precise step's T counts from it.
+	// a precise step's MS counts from it.
 	starts map[dragKey]start
 	// released is what answers released, to go out first at the next Pace.
 	released []hotty.Event
@@ -110,8 +133,8 @@ type paced struct {
 }
 
 type heldEvent struct {
-	event hotty.Event
-	key   key
+	event  hotty.Event
+	finger int
 	// merged is how many events it stands for.
 	merged int
 }
@@ -123,15 +146,19 @@ func (p *Pacer) frame() time.Duration {
 	return p.Frame
 }
 
-// Paced reports whether surface s is paced.
+// Paced reports whether surface s is paced; "" is the terminal's stream.
 func (p *Pacer) Paced(s string) bool {
 	_, ok := p.surfaces[s]
 	return ok
 }
 
-// Any reports whether there is anything to pace: a paced surface, or
-// released events still to go.
+// Any reports whether there is anything to pace: a paced surface or
+// stream, or released events still to go.
 func (p *Pacer) Any() bool { return len(p.surfaces) > 0 || len(p.released) > 0 }
+
+// Sent is how many events the pacer has sent surface s, "" for the stream:
+// what the program's ack counts.
+func (p *Pacer) Sent(s string) int { return p.counts[s] }
 
 // Next is when the earliest surface holding events may send them without an
 // answer, for a timer to call Pace(at, nil, …) at; false when none waits on
@@ -147,26 +174,54 @@ func (p *Pacer) Next(now time.Time) (time.Time, bool) {
 		if len(s.held) == 0 {
 			continue
 		}
-		if t, has := s.win.next(now, frame); has && (!ok || t.Before(at)) {
+		if t, has := s.win.next(now, frame, p.Window); has && (!ok || t.Before(at)) {
 			at, ok = t, true
 		}
 	}
 	return at, ok
 }
 
-// Pass takes events already paced, to go out first at the next Pace.
+// Pass takes events already paced, to go out first at the next Pace. They
+// are counted as they go.
 func (p *Pacer) Pass(events []hotty.Event) { p.released = append(p.released, events...) }
 
-// Command takes a command from the program at now. It answers the surface
-// it names, which releases what that surface held to the next Pace; a
-// placement turns pacing on or off (P).
+// Command takes a command from the program at now. An a=doc that creates a
+// surface starts its count, and an a=del forgets it; a placement's pace,
+// and an a=edit's for the stream, turn pacing on or off. Its ack answers
+// the rounds it covers, of the surface it names or of the stream, which
+// releases what is held to the next Pace when the window has room.
 func (p *Pacer) Command(now time.Time, m hotty.Message) {
-	surface, ok := hotty.Lookup(m.Control, "s")
-	if !ok {
+	act := hotty.Get(m.Control, "a")
+	surface, named := hotty.Lookup(m.Control, "s")
+	switch {
+	case act == "q" || act == "":
 		return
-	}
-	if hotty.Get(m.Control, "a") == "place" {
-		switch v, ok := hotty.Lookup(m.Control, "P"); {
+	case act == "del" && named:
+		delete(p.counts, surface)
+		delete(p.surfaces, surface)
+		return
+	case act == "del":
+		for s := range p.surfaces {
+			if s != "" {
+				delete(p.surfaces, s)
+			}
+		}
+		stream, ok := p.counts[""]
+		clear(p.counts)
+		if ok {
+			p.counts[""] = stream
+		}
+		return
+	case act == "doc" && named:
+		if _, ok := p.counts[surface]; !ok {
+			p.count(surface, 0)
+		}
+	case act == "place" && named, act == "edit" && !named:
+		v, ok := hotty.Lookup(m.Control, "pace")
+		if act == "edit" {
+			ok = true // an a=edit without pace turns it off
+		}
+		switch {
 		case ok && v == "1":
 			if p.surfaces == nil {
 				p.surfaces = map[string]*paced{}
@@ -174,26 +229,57 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 			if p.surfaces[surface] == nil {
 				p.surfaces[surface] = &paced{precise: map[fingerKey]bool{}}
 			}
-		case ok && v == "0":
+		case ok:
 			if s := p.surfaces[surface]; s != nil {
+				// What was held goes as one round that needs no answer.
 				delete(p.surfaces, surface)
-				p.released = p.flush(now, surface, s, p.released)
+				p.released = p.flushAll(now, surface, s, p.released, false)
 			}
 			return
 		}
 	}
+	ack, ok := hotty.AckOf(m)
 	s := p.surfaces[surface]
-	if s == nil {
+	if !ok || s == nil {
 		return
 	}
 	frame := p.frame()
-	if w, changed := s.win.Answer(now, frame); changed && p.OnWindow != nil {
+	if w, changed := s.win.Answer(now, frame, ack, p.counts[surface]); changed && p.OnWindow != nil {
 		p.OnWindow(surface, w, s.win.base(), s.win.gap)
 	}
-	if len(s.held) > 0 && s.win.Room(now, frame) {
-		p.released = p.flush(now, surface, s, p.released)
-		s.win.Send(now, frame)
+	if len(s.held) > 0 && s.win.room(now, frame, p.Window) {
+		p.released = p.flushAll(now, surface, s, p.released, true)
 	}
+}
+
+// Flush releases what every paced surface and the stream hold, at now, for
+// what the host writes to the program's input that is no event: a key's
+// bytes, a paste, a mouse report, which must not overtake them.
+func (p *Pacer) Flush(now time.Time) []hotty.Event {
+	out := p.emitAll(p.released)
+	p.released = nil
+	return p.flushEvery(now, out)
+}
+
+func (p *Pacer) count(surface string, n int) {
+	if p.counts == nil {
+		p.counts = map[string]int{}
+	}
+	p.counts[surface] = n
+}
+
+// emit appends e to out, counting it.
+func (p *Pacer) emit(out []hotty.Event, e hotty.Event) []hotty.Event {
+	p.count(e.Surface, p.counts[e.Surface]+1)
+	return append(out, e)
+}
+
+func (p *Pacer) emitAll(es []hotty.Event) []hotty.Event {
+	var out []hotty.Event
+	for _, e := range es {
+		out = p.emit(out, e)
+	}
+	return out
 }
 
 // Pace takes the events the host made, at now, and returns them paced:
@@ -202,40 +288,31 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 // a surface asks for precise drags; nil is never. meta is what the device
 // said of the input the events come from.
 func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, target string) bool, meta Meta) []hotty.Event {
-	out := p.released
+	out := p.emitAll(p.released)
 	p.released = nil
 	if len(p.surfaces) == 0 {
-		return append(out, events...)
+		for _, e := range events {
+			out = p.emit(out, e)
+		}
+		return out
 	}
 	frame := p.frame()
 	// What waited out a frame goes now, before anything newer.
-	names := make([]string, 0, len(p.surfaces))
-	for name := range p.surfaces {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
+	for _, name := range p.names() {
 		s := p.surfaces[name]
-		if len(s.held) > 0 && s.win.Room(now, frame) {
-			out = p.flush(now, name, s, out)
-			s.win.Send(now, frame)
+		if len(s.held) > 0 && s.win.room(now, frame, p.Window) {
+			out = p.flushAll(now, name, s, out, true)
 		}
 	}
 	for _, e := range events {
 		s := p.surfaces[e.Surface]
+		if !isHeld(e, meta.Repeat) {
+			// Anything not held goes after what every paced surface and the
+			// stream hold, so that order is kept across them.
+			out = p.flushEvery(now, out)
+		}
 		if s == nil {
-			// An event of no paced surface (a command from a key, one on
-			// another surface) goes after what every paced surface holds, so
-			// that order is kept across them too.
-			if !isHeld(e.Kind) {
-				for _, name := range names {
-					if h := p.surfaces[name]; len(h.held) > 0 {
-						out = p.flush(now, name, h, out)
-						h.win.Send(now, frame)
-					}
-				}
-			}
-			out = append(out, e)
+			out = p.emit(out, e)
 			continue
 		}
 		finger := -1
@@ -246,7 +323,6 @@ func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, 
 		fk := fingerKey{e.Target, finger}
 		switch {
 		case e.Kind == hotty.EventDragStart:
-			out = p.flush(now, e.Surface, s, out)
 			if p.starts == nil {
 				p.starts = map[dragKey]start{}
 			}
@@ -254,51 +330,94 @@ func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, 
 			if precise != nil && precise(e.Surface, e.Target) {
 				s.precise[fk] = true
 			}
-			out = append(out, e)
-			s.win.Send(now, frame)
 		case e.Kind == hotty.EventDragEnd:
 			st, hasStart := p.starts[dk]
 			delete(p.starts, dk)
-			// The held drag of this element and finger goes first, and the
-			// dragend carries the step it ends on.
-			out = p.flush(now, e.Surface, s, out)
 			if s.precise[fk] {
 				delete(s.precise, fk)
 				addPoint(&e, st, hasStart, now, meta)
 			}
-			out = append(out, e)
-			s.win.Send(now, frame)
-		case isHeld(e.Kind):
+		case isHeld(e, meta.Repeat):
 			if e.Kind == hotty.EventDrag && s.precise[fk] {
 				st, hasStart := p.starts[dk]
 				addPoint(&e, st, hasStart, now, meta)
 			}
-			if len(s.held) == 0 && s.win.Room(now, frame) {
-				out = append(out, e)
-				s.win.Send(now, frame)
-				continue
+			if len(s.held) == 0 && s.win.room(now, frame, p.Window) {
+				break
 			}
-			k := key{e.Kind, e.Target, finger}
-			if i := slices.IndexFunc(s.held, func(h heldEvent) bool { return h.key == k }); i >= 0 {
-				merge(&s.held[i].event, e)
-				s.held[i].merged++
-			} else {
-				if !s.hasSince {
-					s.since, s.hasSince = now, true
-				}
-				s.held = append(s.held, heldEvent{event: e, key: k, merged: 1})
-			}
-		default:
-			out = p.flush(now, e.Surface, s, out)
-			out = append(out, e)
-			s.win.Send(now, frame)
+			p.hold(now, s, e, finger)
+			continue
+		}
+		out = p.emit(out, e)
+		s.win.Send(now, frame, p.Window, p.counts[e.Surface])
+	}
+	return out
+}
+
+// hold holds e on s: merged into the newest event held for its finger when
+// that one is of its kind and element, with the same modifiers (SPEC
+// §9.10), else after it.
+func (p *Pacer) hold(now time.Time, s *paced, e hotty.Event, finger int) {
+	for i := len(s.held) - 1; i >= 0; i-- {
+		h := &s.held[i]
+		if h.finger != finger {
+			continue
+		}
+		if mergeable(h.event, e) {
+			merge(&h.event, e)
+			h.merged++
+			return
+		}
+		break
+	}
+	if !s.hasSince {
+		s.since, s.hasSince = now, true
+	}
+	s.held = append(s.held, heldEvent{event: e, finger: finger, merged: 1})
+}
+
+// mergeable reports whether next merges into h: the same kind and element
+// with the same modifiers, a wheel of the same precision, a repeat of the
+// same command and key; or a caret into its field's input.
+func mergeable(h, next hotty.Event) bool {
+	if h.Kind == hotty.EventInput && next.Kind == hotty.EventCaret {
+		return h.Target == next.Target
+	}
+	if h.Kind != next.Kind || h.Target != next.Target || h.Mods != next.Mods {
+		return false
+	}
+	switch h.Kind {
+	case hotty.EventWheel:
+		return h.Wheel == nil || next.Wheel == nil || h.Wheel.Precise == next.Wheel.Precise
+	case hotty.EventCommand:
+		return h.Command != nil && next.Command != nil &&
+			h.Command.Name == next.Command.Name && h.Command.Key == next.Command.Key
+	}
+	return true
+}
+
+func (p *Pacer) names() []string {
+	names := make([]string, 0, len(p.surfaces))
+	for name := range p.surfaces {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// flushEvery appends what every paced surface and the stream hold to out.
+func (p *Pacer) flushEvery(now time.Time, out []hotty.Event) []hotty.Event {
+	for _, name := range p.names() {
+		if s := p.surfaces[name]; len(s.held) > 0 {
+			out = p.flushAll(now, name, s, out, true)
 		}
 	}
 	return out
 }
 
-// flush appends what s holds to out, in the order each first came.
-func (p *Pacer) flush(now time.Time, surface string, s *paced, out []hotty.Event) []hotty.Event {
+// flushAll appends what s holds to out, in the order each first came, as
+// a round out when out is true.
+func (p *Pacer) flushAll(now time.Time, surface string, s *paced, out []hotty.Event, round bool) []hotty.Event {
 	if len(s.held) == 0 {
 		return out
 	}
@@ -310,10 +429,13 @@ func (p *Pacer) flush(now time.Time, surface string, s *paced, out []hotty.Event
 	merged := 0
 	for _, h := range s.held {
 		merged += h.merged
-		out = append(out, h.event)
+		out = p.emit(out, h.event)
 	}
 	n := len(s.held)
 	s.held = nil
+	if round {
+		s.win.Send(now, p.frame(), p.Window, p.counts[surface])
+	}
 	if p.OnFlush != nil {
 		p.OnFlush(surface, n, merged, hold)
 	}
@@ -322,7 +444,7 @@ func (p *Pacer) flush(now time.Time, surface string, s *paced, out []hotty.Event
 
 // addPoint puts a precise drag's step into e: Points with its X and Y and
 // the milliseconds since the drag started, by the device's times where
-// both have one, and Pressures with a pen's pressure.
+// both have one, and Pressure with a pen's pressure.
 func addPoint(e *hotty.Event, st start, hasStart bool, now time.Time, meta Meta) {
 	if e.Drag == nil || !e.Drag.HasX || !e.Drag.HasY {
 		return
@@ -335,19 +457,22 @@ func addPoint(e *hotty.Event, st start, hasStart bool, now time.Time, meta Meta)
 		t = since(now, st.at).Milliseconds()
 	}
 	d := *e.Drag
-	d.Points = []hotty.Point{{X: d.X, Y: d.Y, T: int(t)}}
+	d.Points = []hotty.Point{{X: d.X, Y: d.Y, MS: int(t)}}
 	if meta.HasPressure {
-		d.Pressures = []float64{meta.Pressure}
+		d.Pressure = []float64{meta.Pressure}
 	}
 	e.Drag, e.Detail = &d, nil
 }
 
 // merge merges next into h: a precise drag's steps add up, a wheel's moves
-// sum, and of everything else the last one stands. A merged drag or wheel
-// loses its Detail, so that hotty.EncodeEvent writes it from its fields.
+// sum, a command's times add up, a caret becomes its input's selection,
+// and of everything else the last one stands. A merged event loses its
+// Detail, so that hotty.EncodeEvent writes it from its fields.
 func merge(h *hotty.Event, next hotty.Event) {
-	switch h.Kind {
-	case hotty.EventDrag:
+	switch {
+	case h.Kind == hotty.EventInput && next.Kind == hotty.EventCaret:
+		h.Sel, h.Detail = next.Sel, nil
+	case h.Kind == hotty.EventDrag:
 		if next.Drag == nil {
 			*h = next
 			return
@@ -358,19 +483,19 @@ func merge(h *hotty.Event, next hotty.Event) {
 			if old.Points != nil {
 				pts = append(slices.Clip(old.Points), next.Drag.Points...)
 			}
-			// Pressures go with the steps only while every step has one.
-			if old.Pressures != nil && next.Drag.Pressures != nil {
-				pr = append(slices.Clip(old.Pressures), next.Drag.Pressures...)
+			// Pressure goes with the steps only while every step has one.
+			if old.Pressure != nil && next.Drag.Pressure != nil {
+				pr = append(slices.Clip(old.Pressure), next.Drag.Pressure...)
 			}
 		}
 		d := *next.Drag
 		if pts != nil {
 			d.Points = pts
 		}
-		d.Pressures = pr
+		d.Pressure = pr
 		*h = next
 		h.Drag, h.Detail = &d, nil
-	case hotty.EventWheel:
+	case h.Kind == hotty.EventWheel:
 		if next.Wheel == nil {
 			*h = next
 			return
@@ -382,6 +507,11 @@ func merge(h *hotty.Event, next hotty.Event) {
 		}
 		*h = next
 		h.Wheel, h.Detail = &w, nil
+	case h.Kind == hotty.EventCommand && h.Command != nil && next.Command != nil:
+		c := *next.Command
+		c.Times = max(h.Command.Times, 1) + max(c.Times, 1)
+		*h = next
+		h.Command, h.Detail = &c, nil
 	default:
 		*h = next
 	}
@@ -392,31 +522,30 @@ func since(now, at time.Time) time.Duration {
 	return max(now.Sub(at), 0)
 }
 
-// Window is the rounds a surface has in flight, and how many it may have.
+// Window is the rounds a surface has out, and how many it may have
+// (HOST.md §6).
 //
-// The window is the answer latency lately over the program's pace, or a
-// frame if that is longer: a far link holds that many rounds, and more
-// would only queue in the program. The pace is measured from rounds out
-// together: an answer more than a frame later than the usual shortest
-// latency waited in the program, so the gap since the answer before is its
-// pace (the median of the latest). While no answer waited lately, the
-// program keeps up, and the window is the latency over a frame (two at
-// least, so a round that waits shows), or one if the latency is under a
-// frame. It grows by one on an answer to a round that went while the
-// window was full, and only then, and shrinks at once.
-//
-// Answers are counted in order, one a round, but a program may read
-// several rounds at once and answer them once. So what goes within the
-// gate of the last round is part of it, and a round out longer than any
-// answer could take counts as answered. An answer then paired with a
-// later round looks quick, so the latency is the shortest but the
-// quickest few.
+// Each round ends at a count of the surface's events, and an answer's ack
+// answers every round it covers: the count pairs them exactly, however the
+// program reads and writes. A round's latency is from when it went to the
+// answer that covers it. The window is that latency lately over the
+// program's pace, or a frame if that is longer: a far link holds that many
+// rounds, and more would only queue in the program. The pace is measured
+// from rounds out together: the gap between two answers while rounds
+// waited for the second is how fast the program reads them (the median of
+// the latest). With no pace measured lately, the window is the latency
+// over a frame (two at least, so a round that waits shows), or one if the
+// latency is under a frame. It grows by one on an answer to a round that
+// went while the window was full, and only then, and shrinks at once. A
+// round out stays out until an answer covers it.
 //
 // Its zero value is ready to use.
 type Window struct {
-	// sent are the rounds in flight, oldest first.
+	// sent are the rounds out, oldest first.
 	sent []round
-	// w is the rounds that may be in flight; 0 counts as 1.
+	// acked is the highest ack heard.
+	acked int
+	// w is the rounds that may be out; 0 counts as 1.
 	w int
 	// latencies are the latest answer latencies.
 	latencies []time.Duration
@@ -426,14 +555,15 @@ type Window struct {
 	gap    time.Duration
 	gapAt  time.Time
 	hasGap bool
-	// lastAt is when the last answer came, and lastLatency its latency.
-	lastAt      time.Time
-	lastLatency time.Duration
-	hasLast     bool
+	// lastAt is when the last answer came.
+	lastAt  time.Time
+	hasLast bool
 }
 
 type round struct {
 	at time.Time
+	// end is the surface's count with the round's last event.
+	end int
 	// full is whether the window was full with it.
 	full bool
 }
@@ -449,24 +579,33 @@ const (
 	// pace.
 	paceCount    = 8
 	pacesTrusted = 3
-	// windowMax is the most rounds in flight.
+	// windowMax is the most rounds out.
 	windowMax = 16
 	// gapStale is when a gap is old enough to be measured again.
 	gapStale = 5 * time.Second
 )
 
-// W is the rounds that may be in flight, at least 1.
+// W is the rounds that may be out, at least 1.
 func (w *Window) W() int { return max(w.w, 1) }
 
-// Room reports whether a round may go at now: fewer than the window are in
-// flight, and while one is, the gate passed since the last went.
-func (w *Window) Room(now time.Time, frame time.Duration) bool {
-	w.expire(now, frame)
+// most is the rounds that may be out under a cap above 0.
+func (w *Window) most(limit int) int {
+	if limit > 0 {
+		return min(w.W(), limit)
+	}
+	return w.W()
+}
+
+// Room reports whether a round may go at now: fewer than the window are
+// out, and while one is, the gate passed since the last went.
+func (w *Window) Room(now time.Time, frame time.Duration) bool { return w.room(now, frame, 0) }
+
+func (w *Window) room(now time.Time, frame time.Duration, limit int) bool {
 	if len(w.sent) == 0 {
 		return true
 	}
 	last := w.sent[len(w.sent)-1].at
-	return len(w.sent) < w.W() && since(now, last) >= w.gate(frame)
+	return len(w.sent) < w.most(limit) && since(now, last) >= w.gate(frame)
 }
 
 // gate is how far apart rounds go while one is out: a frame, or the round
@@ -481,98 +620,71 @@ func (w *Window) gate(frame time.Duration) time.Duration {
 }
 
 // next is the earliest Room may be true without an answer: now with nothing
-// out; the gate after the last round with room in the window; else once the
-// oldest round expires, and the gate after the last. False when only an
-// answer can make room.
-func (w *Window) next(now time.Time, frame time.Duration) (time.Time, bool) {
+// out, the gate after the last round with room in the window. False when
+// only an answer can make room.
+func (w *Window) next(now time.Time, frame time.Duration, limit int) (time.Time, bool) {
 	if len(w.sent) == 0 {
 		return now, true
 	}
-	gated := w.sent[len(w.sent)-1].at.Add(w.gate(frame))
-	if len(w.sent) < w.W() {
-		return gated, true
+	if len(w.sent) < w.most(limit) {
+		return w.sent[len(w.sent)-1].at.Add(w.gate(frame)), true
 	}
-	limit, ok := w.expired(frame)
-	if !ok {
-		return time.Time{}, false
-	}
-	at := w.sent[0].at.Add(limit + time.Nanosecond)
-	if gated.After(at) {
-		at = gated
-	}
-	return at, true
+	return time.Time{}, false
 }
 
-// Send records a round that went at now, unless it is part of the last.
-func (w *Window) Send(now time.Time, frame time.Duration) {
-	if n := len(w.sent); n == 0 || since(now, w.sent[n-1].at) >= w.gate(frame) {
-		full := len(w.sent)+1 >= w.W()
-		w.sent = append(w.sent, round{at: now, full: full})
-	}
-}
-
-// expired is how long a round can be out before its answer must have
-// come: twice the latency, a queue of a full window at the program's
-// pace, and a frame. False before the first answer.
-func (w *Window) expired(frame time.Duration) (time.Duration, bool) {
-	if len(w.latencies) == 0 {
-		return 0, false
-	}
-	pace := frame
-	if w.hasGap {
-		pace = max(w.gap, frame)
-	}
-	return w.base()*2 + pace*time.Duration(w.W()+1) + frame, true
-}
-
-// expire drops the rounds out past expired: they were answered together
-// with an earlier one.
-func (w *Window) expire(now time.Time, frame time.Duration) {
-	limit, ok := w.expired(frame)
-	if !ok {
+// Send records that events went at now, the surface's count at end after
+// them: a round, or part of the last one when it went within the gate.
+func (w *Window) Send(now time.Time, frame time.Duration, limit, end int) {
+	if n := len(w.sent); n > 0 && since(now, w.sent[n-1].at) < w.gate(frame) {
+		w.sent[n-1].end = end
 		return
 	}
-	i := 0
-	for i < len(w.sent) && since(now, w.sent[i].at) > limit {
-		i++
-	}
-	w.sent = w.sent[i:]
+	full := len(w.sent)+1 >= w.most(limit)
+	w.sent = append(w.sent, round{at: now, end: end, full: full})
 }
 
-// Answer records an answer at now. It returns the window, and whether it
-// changed.
-func (w *Window) Answer(now time.Time, frame time.Duration) (int, bool) {
-	w.expire(now, frame)
-	if len(w.sent) == 0 {
+// Answer records an answer at now with its ack: it answers every round out
+// that ack covers, and one past sent, the surface's count, covers them
+// all. An ack no greater than the last answers nothing. It returns the
+// window, and whether it changed.
+func (w *Window) Answer(now time.Time, frame time.Duration, ack, sent int) (int, bool) {
+	if ack <= w.acked {
 		return w.w, false
 	}
-	r := w.sent[0]
-	w.sent = w.sent[1:]
-	latency := since(now, r.at)
-	w.latencies = push(w.latencies, latency, latencyCount)
-	// Each round that went out before the last answer came says how the
-	// program keeps up. One that came back later than that one by more
-	// than a frame, and later than the link takes, waited in the program
-	// behind it: the time between the two answers is the program's. One
-	// that didn't wait shows the program kept up. The median says which
-	// most rounds did, so a late answer on a jittery link, or one slow
-	// read, does not set the pace.
-	if w.hasLast && r.at.Before(w.lastAt) {
-		pace := frame
-		if latency > w.lastLatency+frame && latency > w.base()+frame {
-			pace = max(since(now, w.lastAt), frame)
-		}
-		w.paces = push(w.paces, pace, paceCount)
+	w.acked = ack
+	ack = min(ack, sent) // past what was sent is all of it
+	n := 0
+	for n < len(w.sent) && w.sent[n].end <= ack {
+		n++
+	}
+	if n == 0 {
+		return w.w, false
+	}
+	answered := w.sent[:n]
+	w.sent = slices.Clone(w.sent[n:])
+	full := false
+	for _, r := range answered {
+		w.latencies = push(w.latencies, since(now, r.at), latencyCount)
+		full = full || r.full
+	}
+	// An answer to a round that was out when the last answer came is to
+	// rounds out together: the time between the two is the program's pace,
+	// or the rate rounds went at, a frame or more, when it keeps up. The
+	// median of the latest needs a few, so one slow read, or a late answer
+	// on a jittery link, does not set the pace. A round that went after the
+	// last answer came says nothing of it.
+	if r := answered[0]; w.hasLast && r.at.Before(w.lastAt) {
+		w.paces = push(w.paces, max(since(now, w.lastAt), frame), paceCount)
 		if len(w.paces) >= pacesTrusted {
 			sorted := slices.Clone(w.paces)
 			slices.Sort(sorted)
 			w.gap, w.gapAt, w.hasGap = sorted[len(sorted)/2], now, true
 		}
 	}
-	w.lastAt, w.lastLatency, w.hasLast = now, latency, true
+	w.lastAt, w.hasLast = now, true
 	target := w.target(now, frame)
 	next := min(target, w.W())
-	if r.full {
+	if full {
 		next = min(target, w.W()+1)
 	}
 	if next == w.w {

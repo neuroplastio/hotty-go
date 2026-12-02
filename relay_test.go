@@ -93,13 +93,13 @@ func TestHostReplies(t *testing.T) {
 	}
 	// The capabilities go as they came, fields this package does not know
 	// included, and uncompressed however long.
-	raw := body(`{"v":"0.9","future":{"x":1},"host":"` + strings.Repeat("h", 400) + `"}`)
+	raw := body(`{"v":"0.10","future":{"x":1},"host":"` + strings.Repeat("h", 400) + `"}`)
 	enc := ReplyCaps("1", Caps{Raw: raw})
 	if strings.Contains(enc, "o=z") {
 		t.Error("a caps reply compressed")
 	}
 	r, _ = ReplyOf(decodeOne(t, enc))
-	if caps := r.Caps; caps == nil || !bytes.Equal(caps.Raw, raw) || caps.V != "0.9" {
+	if caps := r.Caps; caps == nil || !bytes.Equal(caps.Raw, raw) || caps.V != "0.10" {
 		t.Errorf("ReplyCaps: %+v", caps)
 	}
 	// Written, Caps has only what it has.
@@ -107,7 +107,7 @@ func TestHostReplies(t *testing.T) {
 	if fmt.Sprintf("%x", r.Message.Payload) != "82a176a4302e3130a4686f7374a168" { // {"v":"0.10","host":"h"}
 		t.Errorf("written: %x", r.Message.Payload)
 	}
-	if caps, ok := CapsOf(raw); !ok || caps.V != "0.9" || !bytes.Equal(caps.Raw, raw) {
+	if caps, ok := CapsOf(raw); !ok || caps.V != "0.10" || !bytes.Equal(caps.Raw, raw) {
 		t.Errorf("CapsOf: %+v", caps)
 	}
 	if _, ok := CapsOf(body(`{"v":2}`)); ok {
@@ -116,14 +116,14 @@ func TestHostReplies(t *testing.T) {
 }
 
 func TestReplyQuery(t *testing.T) {
-	if got := Versions(); !slices.Equal(got, []string{"0.9", "0.10"}) || got[len(got)-1] != Version {
+	if got := Versions(); !slices.Equal(got, []string{"0.10", "0.11"}) || got[len(got)-1] != Version {
 		t.Errorf("Versions = %v, Version %q", got, Version)
 	}
 	caps := Caps{V: Version, Host: "h"}
 	for v, want := range map[string]string{
-		"0.9,0.10": "0.10", "0.10,0.9": "0.10", "0.9": "0.9", "0.10": "0.10",
-		"0.5,0.9": "0.9", "99.0,0.9": "0.9", "0.10,99.0": "0.10", "0.5,0.10": "0.10",
-		"": "", "0.5": "", "0.8": "", "99.0": "", "0.90": "", "00.9": "", "0.9.0": "", "0.1": "", "0.010": "",
+		"0.10,0.11": "0.11", "0.11,0.10": "0.11", "0.10": "0.10", "0.11": "0.11",
+		"0.5,0.10": "0.10", "99.0,0.10": "0.10", "0.11,99.0": "0.11", "0.5,0.11": "0.11",
+		"": "", "0.5": "", "0.9": "", "99.0": "", "0.100": "", "00.10": "", "0.10.0": "", "0.1": "", "0.011": "",
 	} {
 		q := Control{{"a", "q"}, {"n", "4"}}
 		if v != "" {
@@ -141,7 +141,7 @@ func TestReplyQuery(t *testing.T) {
 			t.Errorf("v=%q: %+v", v, r)
 		case want != "" && (!r.OK || r.Caps == nil || r.Caps.V != want || r.Caps.Host != "h"):
 			t.Errorf("v=%q: %+v", v, r)
-		case want == "" && (r.OK || r.Code != EVERSION || r.Detail != "0.9,0.10"):
+		case want == "" && (r.OK || r.Code != EVERSION || r.Detail != "0.10,0.11"):
 			t.Errorf("v=%q: %+v", v, r)
 		}
 	}
@@ -149,11 +149,11 @@ func TestReplyQuery(t *testing.T) {
 	// A relay's capabilities carry the host behind it: Raw says that host's
 	// version and fields this package does not know, and the reply says the
 	// version answered and keeps the rest.
-	raw := body(`{"v":"0.10","future":{"x":1},"host":"h"}`)
+	raw := body(`{"v":"0.11","future":{"x":1},"host":"h"}`)
 	c, _ := CapsOf(raw)
-	r, _ := ReplyOf(decodeOne(t, ReplyQuery(Control{{"a", "q"}, {"n", "4"}, {"v", "0.9"}}, c)))
-	if r.Caps == nil || r.Caps.V != "0.9" || r.Caps.Host != "h" || !bytes.Contains(r.Caps.Raw, []byte("future")) {
-		t.Errorf("a relay's caps in 0.9: %+v", r.Caps)
+	r, _ := ReplyOf(decodeOne(t, ReplyQuery(Control{{"a", "q"}, {"n", "4"}, {"v", "0.10"}}, c)))
+	if r.Caps == nil || r.Caps.V != "0.10" || r.Caps.Host != "h" || !bytes.Contains(r.Caps.Raw, []byte("future")) {
+		t.Errorf("a relay's caps in 0.10: %+v", r.Caps)
 	}
 }
 

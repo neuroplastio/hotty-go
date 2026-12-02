@@ -23,6 +23,7 @@ const (
 	EventBlur        = "blur"        // the surface gave the keyboard back
 	EventFit         = "fit"         // the rows the document needs changed, on a placement made with Fit
 	EventHover       = "hover"       // the element under the pointer changed, or the pointer left, on a placement made with Hover
+	EventMove        = "move"        // the pointer moved over an element with data-on~=move, or left it (SPEC §9.4)
 	EventView        = "view"        // which elements with data-on~=view are in view, or where, changed (SPEC §9.5)
 
 	// The terminal's events, which belong to no surface: Surface and
@@ -110,13 +111,13 @@ type Event struct {
 	// and its value: two fields of one name are two pairs.
 	Fields []FormField
 	// Mods are the modifier keys held (ModShift, …), as bits: in a click,
-	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart
-	// and a wheel.
+	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart,
+	// a wheel and a move.
 	Mods int
 	// Pointer is the kind of pointer that made the event (SPEC §9), as it
 	// came, a later kind included (PointerKind says how to take it): in a click, a
-	// press, a contextmenu, a dragstart, a gesturestart, a wheel and a
-	// pointer. Empty from the keyboard, on a drag's drag and dragend and a
+	// press, a contextmenu, a dragstart, a gesturestart, a wheel, a move
+	// and a pointer. Empty from the keyboard, on a drag's drag and dragend and a
 	// gesture's gesture and gestureend, which belong to their start, and in
 	// a 0.9 session.
 	Pointer string
@@ -136,9 +137,15 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's; and a tap's press's
-	// steps in t, for a t with data-steps (X and Y only; V11, provisional).
+	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
+	// Step is where in t the pointer was, for a t with data-steps (SPEC
+	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
+	// a pointer; nil otherwise.
+	Step *Step
+	// Move is a move's (SPEC §9.4); its modifier keys are Mods, its kind
+	// of pointer Pointer.
+	Move *Move
 	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
 	// §9.8); nil when the detail has no c or r.
 	Gesture *Gesture
@@ -190,9 +197,11 @@ type Command struct {
 	// has none.
 	Text    string
 	HasText bool
-	// Count is how many of the command a held key's repeats stand for, on
-	// a placement with P (V11-01, provisional): 1 otherwise.
-	Count int
+	// Times is how many key presses the command stands for: a held key's
+	// repeats merged while the terminal's stream was paced (SPEC §10.6),
+	// 1 otherwise. A program does the command Times times, or what that
+	// many would do.
+	Times int
 }
 
 // Cell is a cell of a surface, from 0 at its top left, as Drag.Col and
@@ -215,6 +224,31 @@ type Hover struct {
 	// Col and Row are the surface's cell under the pointer when the
 	// element changed, from 0 at its top left (not its window's).
 	Col, Row int
+}
+
+// Step is where in an element the pointer was, for an element with
+// data-steps (SPEC §9, Steps): a step from 0 to its count, along its width
+// and down its height, measured as a drag's are. HasX and HasY say whether
+// the detail has them.
+type Step struct {
+	X, Y       int
+	HasX, HasY bool
+}
+
+// Move is where a move says the pointer is over an element with move in
+// its data-on (SPEC §9.4); the element is the event's Target.
+type Move struct {
+	// Out is true when the pointer left the element, or a button was
+	// pressed. Col, Row, X and Y are then 0.
+	Out bool
+	// Col and Row are the surface's cell under the pointer, counted as a
+	// drag's are.
+	Col, Row int
+	// X and Y are the pointer's step in the element, for an element with
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
 }
 
 // View is what a view event reports (SPEC §9.5): every element with
@@ -249,15 +283,14 @@ type Drag struct {
 	// t's box. HasTX and HasTY say whether the detail has them.
 	TX, TY       int
 	HasTX, HasTY bool
-	// Points are the steps a precise drag went through since the event
-	// before it, oldest first, the last at X and Y: in a drag or a dragend,
-	// on an element with path in its data-on, on a placement with P
-	// (V11-01, provisional). A coalesced drag, and every drag elsewhere,
-	// has none.
+	// Points are every move a precise drag made since the event before
+	// it, oldest first, the last at X and Y: in a drag or a dragend of an
+	// element with path in its data-on (SPEC §9.1). A drag elsewhere has
+	// none.
 	Points []Point
-	// Pressures are a pen's pressure at each of Points, from 0 to 1: nil
-	// for a mouse, a touch, and a host that can't read it.
-	Pressures []float64
+	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
+	// a mouse, a touch, and a host that can't read it.
+	Pressure []float64
 }
 
 // Gesture is where a gesture's centre is and its transform since the
@@ -329,6 +362,7 @@ func readDetail(e *Event) {
 		var d clickDetail
 		if decodeBody(b, &d) {
 			e.Value, e.Area, e.Mods, e.Count, e.Pointer = d.Value, d.Area, d.Mods, d.Count, d.Pointer
+			e.Step = stepAt(d.X, d.Y)
 			if d.Href != nil {
 				e.Link = &Link{Href: *d.Href, URL: d.URL}
 			}
@@ -338,23 +372,14 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Area, e.Mods, e.Button, e.Pointer = d.Area, d.Mods, d.Button, d.Pointer
 			readPointerCell(e, d.C, d.R)
-			// A tap's steps in t, for a t with data-steps (V11,
-			// provisional): kept in Drag, as a drag's.
-			if d.X != nil || d.Y != nil {
-				e.Drag = &Drag{}
-				if d.X != nil {
-					e.Drag.X, e.Drag.HasX = *d.X, true
-				}
-				if d.Y != nil {
-					e.Drag.Y, e.Drag.HasY = *d.Y, true
-				}
-			}
+			e.Step = stepAt(d.X, d.Y)
 		}
 	case EventContextMenu:
 		var d contextMenuDetail
 		if decodeBody(b, &d) {
 			e.Area, e.Mods, e.Pointer = d.Area, d.Mods, d.Pointer
 			readPointerCell(e, d.C, d.R)
+			e.Step = stepAt(d.X, d.Y)
 		}
 	case EventAuxClick:
 		var d auxClickDetail
@@ -364,6 +389,7 @@ func readDetail(e *Event) {
 				e.Value, e.HasValue = *d.Value, true
 			}
 			readPointerCell(e, d.C, d.R)
+			e.Step = stepAt(d.X, d.Y)
 			if d.Href != nil {
 				e.Link = &Link{Href: *d.Href, URL: d.URL}
 			}
@@ -403,14 +429,14 @@ func readDetail(e *Event) {
 		var d dragDetail
 		if decodeBody(b, &d) {
 			readDrag(e, d)
-			e.Drag.Points, e.Drag.Pressures = d.Pts, pressures(d.Pr)
+			e.Drag.Points, e.Drag.Pressure = d.Pts, pressures(d.Pr)
 		}
 	case EventDragEnd:
 		var d dragEndDetail
 		if decodeBody(b, &d) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
-			e.Drag.Points, e.Drag.Pressures = d.Pts, pressures(d.Pr)
+			e.Drag.Points, e.Drag.Pressure = d.Pts, pressures(d.Pr)
 		}
 	case EventGestureStart:
 		var d gestureStartDetail
@@ -460,7 +486,7 @@ func readDetail(e *Event) {
 	case EventCommand:
 		var d commandDetail
 		if decodeBody(b, &d) && d.Name != "" {
-			e.Command = &Command{Name: d.Name, Key: d.Key, Count: max(d.Count, 1)}
+			e.Command = &Command{Name: d.Name, Key: d.Key, Times: max(d.Times, 1)}
 			if d.Text != nil {
 				e.Command.Text, e.Command.HasText = *d.Text, true
 			}
@@ -478,7 +504,27 @@ func readDetail(e *Event) {
 		case d.C != nil && d.R != nil:
 			e.Hover = &Hover{Col: *d.C, Row: *d.R}
 		}
+	case EventMove:
+		var d moveDetail
+		switch {
+		case !decodeBody(b, &d):
+		case d.Out:
+			e.Move = &Move{Out: true}
+		case d.C != nil && d.R != nil:
+			e.Move, e.Mods, e.Pointer = &Move{Col: *d.C, Row: *d.R}, d.Mods, d.Pointer
+			e.Move.X, e.Move.Y, e.Move.HasX, e.Move.HasY = stepsOf(d.X, d.Y)
+		}
 	}
+}
+
+// stepAt is a detail's x and y as a Step; nil when it has neither.
+func stepAt(x, y *int) *Step {
+	if x == nil && y == nil {
+		return nil
+	}
+	var st Step
+	st.X, st.Y, st.HasX, st.HasY = stepsOf(x, y)
+	return &st
 }
 
 func readPointerCell(e *Event, c, r *int) {
@@ -500,6 +546,14 @@ func stepsOf(x, y *int) (sx, sy int, hasX, hasY bool) {
 }
 
 // stepOf is a step for a detail: nil when it has none.
+// stepXY is st's x and y for a detail, each nil where st has none.
+func stepXY(st *Step) (x, y *int) {
+	if st == nil {
+		return nil, nil
+	}
+	return stepOf(st.X, st.HasX), stepOf(st.Y, st.HasY)
+}
+
 func stepOf(v int, has bool) *int {
 	if !has {
 		return nil
@@ -582,6 +636,7 @@ func detailOf(e Event) []byte {
 	switch e.Kind {
 	case EventClick:
 		c := clickDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, Value: e.Value}
+		c.X, c.Y = stepXY(e.Step)
 		if e.Count > 1 {
 			c.Count = e.Count
 		}
@@ -600,21 +655,21 @@ func detailOf(e Event) []byte {
 		switch e.Kind {
 		case EventPress:
 			p := pressDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, Button: e.Button, C: c, R: r}
-			if g := e.Drag; g != nil {
-				p.X, p.Y = stepOf(g.X, g.HasX), stepOf(g.Y, g.HasY)
-			}
+			p.X, p.Y = stepXY(e.Step)
 			if p == (pressDetail{}) {
 				return nil
 			}
 			d = &p
 		case EventContextMenu:
 			m := contextMenuDetail{Area: e.Area, Mods: e.Mods, Pointer: e.Pointer, C: c, R: r}
+			m.X, m.Y = stepXY(e.Step)
 			if m == (contextMenuDetail{}) {
 				return nil
 			}
 			d = &m
 		case EventAuxClick:
 			a := auxClickDetail{Area: e.Area, Mods: e.Mods, Button: e.Button, C: c, R: r}
+			a.X, a.Y = stepXY(e.Step)
 			if e.HasValue || e.Value != "" {
 				a.Value = &e.Value
 			}
@@ -667,9 +722,9 @@ func detailOf(e Event) []byte {
 		case EventDragStart:
 			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
 		case EventDragEnd:
-			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: numbers(g.Pressures)}
+			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: numbers(g.Pressure)}
 		default:
-			dd.Pts, dd.Pr = g.Points, numbers(g.Pressures)
+			dd.Pts, dd.Pr = g.Points, numbers(g.Pressure)
 			d = &dd
 		}
 	case EventGestureStart, EventGesture, EventGestureEnd:
@@ -702,6 +757,15 @@ func detailOf(e Event) []byte {
 		default:
 			d = &hoverDetail{C: &h.Col, R: &h.Row}
 		}
+	case EventMove:
+		switch m := e.Move; {
+		case m == nil:
+			return nil
+		case m.Out:
+			d = &moveDetail{Out: true}
+		default:
+			d = &moveDetail{C: &m.Col, R: &m.Row, Mods: e.Mods, Pointer: e.Pointer, X: stepOf(m.X, m.HasX), Y: stepOf(m.Y, m.HasY)}
+		}
 	case EventView:
 		if e.View == nil {
 			return nil
@@ -716,8 +780,8 @@ func detailOf(e Event) []byte {
 			return nil
 		}
 		c := commandDetail{Name: e.Command.Name, Key: e.Command.Key}
-		if e.Command.Count > 1 {
-			c.Count = e.Command.Count
+		if e.Command.Times > 1 {
+			c.Times = e.Command.Times
 		}
 		if e.Command.HasText {
 			c.Text = &e.Command.Text

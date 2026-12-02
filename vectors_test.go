@@ -27,7 +27,7 @@ var features = map[string]bool{
 	"decode.unterminated": true,
 	"scanner.da1":         true,
 	"graphemes":           true,
-	"speaks-0.9":          true, // this package speaks 0.9 as well as 0.10 (SPEC §15)
+	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.11 (SPEC §15)
 }
 
 func applies(t *testing.T, requires []string) {
@@ -126,6 +126,9 @@ func build(t *testing.T, name string, args, options map[string]any, order []stri
 			opts = append(opts, Q(Quiet(v)))
 		}
 	}
+	if v, ok := options["ack"].(float64); ok {
+		opts = append(opts, Ack(int(v)))
+	}
 	switch name {
 	case "query":
 		if l, _ := options["late"].(bool); l {
@@ -191,7 +194,16 @@ func build(t *testing.T, name string, args, options map[string]any, order []stri
 		for _, n := range asSlice(args["names"]) {
 			names = append(names, n.(string))
 		}
-		return Edit(names, opts...)
+		editOpts := []EditOption{}
+		for _, o := range opts {
+			editOpts = append(editOpts, o)
+		}
+		if p, _ := options["pace"].(bool); p {
+			editOpts = append(editOpts, Pace())
+		}
+		return Edit(names, editOpts...)
+	case "ready":
+		return Ready(str("surface"), opts...)
 	case "menu":
 		m, ok := args["menu"].(map[string]any)
 		if !ok {
@@ -315,7 +327,7 @@ func placement(v any) Placement {
 	backdrop, _ := m["backdrop"].(bool)
 	p := Placement{
 		Cols: num(m, "cols"), Rows: num(m, "rows"), Z: num(m, "z"),
-		Press: flag("press"), Fit: flag("fit"), Hover: flag("hover"), KeepCursor: keep, Backdrop: backdrop,
+		Press: flag("press"), Fit: flag("fit"), Hover: flag("hover"), Pace: flag("pace"), KeepCursor: keep, Backdrop: backdrop,
 	}
 	if w, ok := m["window"].(map[string]any); ok {
 		p.Window = Window{X: num(w, "x"), Y: num(w, "y"), W: num(w, "w"), H: num(w, "h")}

@@ -60,8 +60,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.9 as well: Versions.
-	Version = "0.10"
+	// speaks 0.10 as well: Versions.
+	Version = "0.11"
 
 	prefix = "\x1b]" + Number + ";"
 	st     = "\x1b\\"
@@ -174,8 +174,8 @@ func set(c *Control, k, v string) {
 // ReplyOption sets the reply a command asks for (SPEC §3.5): every command
 // takes one, Doc as a DocOption. N and Q make them, in either order.
 type ReplyOption struct {
-	n, q       int
-	setN, setQ bool
+	n, q, ack          int
+	setN, setQ, setAck bool
 }
 
 // Q sets the command's quiet level. It wins over the level N implies,
@@ -187,6 +187,12 @@ func Q(q Quiet) ReplyOption { return ReplyOption{q: int(q), setQ: true} }
 // it answers. A Q given with it asks for less.
 func N(n int) ReplyOption { return ReplyOption{n: n, setN: true} }
 
+// Ack answers a paced surface, or the terminal's stream for a command with
+// no surface (ack, SPEC §9.10): n is how many of its events the program is
+// done with. It goes out last, after n and q. A program seldom gives it:
+// Acks keeps the count and stamps it for the program.
+func Ack(n int) ReplyOption { return ReplyOption{ack: n, setAck: true} }
+
 // command encodes a command with its default quiet level and the options.
 func command(ctl Control, payload []byte, def Quiet, opts []ReplyOption) string {
 	return commandOf(ctl, payload, def, opts, true)
@@ -195,9 +201,13 @@ func command(ctl Control, payload []byte, def Quiet, opts []ReplyOption) string 
 // commandOf is command, compressing the payload or not (Plain).
 func commandOf(ctl Control, payload []byte, def Quiet, opts []ReplyOption, compress bool) string {
 	q, n, numbered, given := int(def), 0, false, false
+	ack, acked := 0, false
 	for _, o := range opts {
 		if o.setN {
 			n, numbered = o.n, true
+		}
+		if o.setAck {
+			ack, acked = o.ack, true
 		}
 		if o.setQ {
 			q, given = o.q, true
@@ -218,6 +228,9 @@ func commandOf(ctl Control, payload []byte, def Quiet, opts []ReplyOption, compr
 	}
 	if q != implied {
 		set(&ctl, "q", strconv.Itoa(q))
+	}
+	if acked {
+		set(&ctl, "ack", strconv.Itoa(ack))
 	}
 	return encode(ctl, payload, compress)
 }
@@ -395,4 +408,4 @@ func SurfaceName(s string) string {
 // answers in any of them, and ReplyQuery answers a program in the highest one
 // the program and this package share. Version is the last: versions compare
 // as numbers, so 0.10 is after 0.9.
-func Versions() []string { return []string{"0.9", Version} }
+func Versions() []string { return []string{"0.10", Version} }

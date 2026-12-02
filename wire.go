@@ -152,6 +152,8 @@ type clickDetail struct {
 	URL     string  `msg:"url,omitempty"`
 	Value   string  `msg:"value,omitempty"`
 	Count   int     `msg:"count,omitempty"`
+	X       *int    `msg:"x,omitempty"`
+	Y       *int    `msg:"y,omitempty"`
 }
 
 type pressDetail struct {
@@ -171,6 +173,8 @@ type contextMenuDetail struct {
 	Pointer string `msg:"pointer,omitempty"`
 	C       *int   `msg:"c,omitempty"`
 	R       *int   `msg:"r,omitempty"`
+	X       *int   `msg:"x,omitempty"`
+	Y       *int   `msg:"y,omitempty"`
 }
 
 type auxClickDetail struct {
@@ -182,6 +186,8 @@ type auxClickDetail struct {
 	Href   *string `msg:"href,omitempty"`
 	URL    string  `msg:"url,omitempty"`
 	Value  *string `msg:"value,omitempty"`
+	X      *int    `msg:"x,omitempty"`
+	Y      *int    `msg:"y,omitempty"`
 }
 
 type changeDetail struct {
@@ -215,7 +221,7 @@ type dragDetail struct {
 	TY     *int          `msg:"ty,omitempty"`
 	Finger *int          `msg:"finger,omitempty"`
 	Pts    []Point       `msg:"pts,omitempty"`
-	Pr     []msgp.Number `msg:"pr,omitempty"`
+	Pr     []msgp.Number `msg:"pressure,omitempty"`
 }
 
 type dragStartDetail struct {
@@ -242,7 +248,7 @@ type dragEndDetail struct {
 	Finger *int          `msg:"finger,omitempty"`
 	Cut    bool          `msg:"cut,omitempty"`
 	Pts    []Point       `msg:"pts,omitempty"`
-	Pr     []msgp.Number `msg:"pr,omitempty"`
+	Pr     []msgp.Number `msg:"pressure,omitempty"`
 }
 
 type gestureStartDetail struct {
@@ -283,6 +289,16 @@ type pointerDetail struct {
 	Pointer string `msg:"pointer"`
 }
 
+type moveDetail struct {
+	C       *int   `msg:"c,omitempty"`
+	R       *int   `msg:"r,omitempty"`
+	Mods    int    `msg:"mods,omitempty"`
+	Pointer string `msg:"pointer,omitempty"`
+	X       *int   `msg:"x,omitempty"`
+	Y       *int   `msg:"y,omitempty"`
+	Out     bool   `msg:"out,omitempty"`
+}
+
 type hoverDetail struct {
 	C   *int `msg:"c,omitempty"`
 	R   *int `msg:"r,omitempty"`
@@ -307,13 +323,13 @@ type commandDetail struct {
 	Name  string  `msg:"name"`
 	Key   string  `msg:"key,omitempty"`
 	Text  *string `msg:"text,omitempty"`
-	Count int     `msg:"count,omitempty"`
+	Times int     `msg:"times,omitempty"`
 }
 
-// Point is a step a precise drag went through (V11-01, provisional): X and
-// Y as Drag's, and T the whole milliseconds since the drag's dragstart, by
-// the device's event times. On the wire it is the array [x, y, t].
-type Point struct{ X, Y, T int }
+// Point is a step a precise drag went through (SPEC §9.1): X and Y as
+// Drag's, and T the whole milliseconds since the drag's dragstart, by the
+// platform's times for its moves. On the wire it is the array [x, y, ms].
+type Point struct{ X, Y, MS int }
 
 // FormField is one field of a submitted form: its name and its value
 // (SPEC §9). On the wire it is the array [name, value].

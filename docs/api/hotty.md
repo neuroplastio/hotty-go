@@ -33,6 +33,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 ## <a id="pkg-index"></a>Index
 
 - [Constants](#pkg-constants)
+- [`func AckOf(m Message) (int, bool)`](#AckOf)
 - [`func Blur(surface string, opts ...ReplyOption) string`](#Blur)
 - [`func CursorBelow(rows int) string`](#CursorBelow)
 - [`func DecodeKeys(input []byte) []string`](#DecodeKeys)
@@ -43,7 +44,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func Delta(surface string, ops []Op, opts ...ReplyOption) string`](#Delta)
 - [`func Detach(surface string, opts ...ReplyOption) string`](#Detach)
 - [`func Doc(surface, html string, opts ...DocOption) string`](#Doc)
-- [`func Edit(names []string, opts ...ReplyOption) string`](#Edit)
+- [`func Edit(names []string, opts ...EditOption) string`](#Edit)
 - [`func Encode(ctl Control, payload []byte) string`](#Encode)
 - [`func EncodeEvent(e Event) string`](#EncodeEvent)
 - [`func EncodePlain(ctl Control, payload []byte) string`](#EncodePlain)
@@ -90,6 +91,13 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func ValidName(s string) bool`](#ValidName)
 - [`func Versions() []string`](#Versions)
 - [`func WithdrawLate() string`](#WithdrawLate)
+- [`type Acks`](#Acks)
+  - [`func (a *Acks) Read(e Event)`](#Acks.Read)
+  - [`func (a *Acks) Ready() string`](#Acks.Ready)
+  - [`func (a *Acks) Reset(surface string)`](#Acks.Reset)
+  - [`func (a *Acks) ResetStream()`](#Acks.ResetStream)
+  - [`func (a *Acks) SetVersion(v string)`](#Acks.SetVersion)
+  - [`func (a *Acks) Stamp(cmds string) string`](#Acks.Stamp)
 - [`type Action`](#Action)
   - [`func (a Action) Moves() bool`](#Action.Moves)
   - [`func (a Action) Multiline() bool`](#Action.Multiline)
@@ -109,6 +117,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`type Command`](#Command)
 - [`type Control`](#Control)
   - [`func With(c Control, k, v string) Control`](#With)
+  - [`func WithAck(ctl Control, n int) Control`](#WithAck)
   - [`func Without(c Control, keys ...string) Control`](#Without)
 - [`type Decoder`](#Decoder)
   - [`func (d *Decoder) Feed(seq string) (m Message, r Result)`](#Decoder.Feed)
@@ -125,6 +134,8 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func Plain() DocOption`](#Plain)
   - [`func Scroll(axes Axes) DocOption`](#Scroll)
 - [`type Drag`](#Drag)
+- [`type EditOption`](#EditOption)
+  - [`func Pace() EditOption`](#Pace)
 - [`type Error`](#Error)
   - [`func (e *Error) Error() string`](#Error.Error)
 - [`type Event`](#Event)
@@ -171,6 +182,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *MenuTree) EncodeMsg(en *msgp.Writer) (err error)`](#MenuTree.EncodeMsg)
   - [`func (z *MenuTree) Msgsize() (s int)`](#MenuTree.Msgsize)
 - [`type Message`](#Message)
+- [`type Move`](#Move)
 - [`type Op`](#Op)
   - [`func DeltaOf(m Message) ([]Op, error)`](#DeltaOf)
   - [`func OpAfter(target, html string) Op`](#OpAfter)
@@ -207,6 +219,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`type Reply`](#Reply)
   - [`func ReplyOf(m Message) (Reply, bool)`](#ReplyOf)
 - [`type ReplyOption`](#ReplyOption)
+  - [`func Ack(n int) ReplyOption`](#Ack)
   - [`func N(n int) ReplyOption`](#N)
   - [`func Q(q Quiet) ReplyOption`](#Q)
 - [`type Result`](#Result)
@@ -223,6 +236,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *Size) DecodeMsg(dc *msgp.Reader) (err error)`](#Size.DecodeMsg)
   - [`func (z Size) EncodeMsg(en *msgp.Writer) (err error)`](#Size.EncodeMsg)
   - [`func (z Size) Msgsize() (s int)`](#Size.Msgsize)
+- [`type Step`](#Step)
 - [`type TouchArea`](#TouchArea)
   - [`func TouchOf(m Message) ([]TouchArea, error)`](#TouchOf)
   - [`func (z *TouchArea) DecodeMsg(dc *msgp.Reader) (err error)`](#TouchArea.DecodeMsg)
@@ -272,8 +286,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.9 as well: Versions.
-	Version = "0.10"
+	// speaks 0.10 as well: Versions.
+	Version = "0.11"
 )
 ```
 
@@ -304,7 +318,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a>
 
 ```go
 const (
@@ -320,6 +334,7 @@ const (
 	EventBlur        = "blur"        // the surface gave the keyboard back
 	EventFit         = "fit"         // the rows the document needs changed, on a placement made with Fit
 	EventHover       = "hover"       // the element under the pointer changed, or the pointer left, on a placement made with Hover
+	EventMove        = "move"        // the pointer moved over an element with data-on~=move, or left it (SPEC §9.4)
 	EventView        = "view"        // which elements with data-on~=view are in view, or where, changed (SPEC §9.5)
 
 	// The terminal's events, which belong to no surface: Surface and
@@ -445,6 +460,14 @@ const TouchMax = 256
 
 TouchMax is as many areas as an a=touch may name (SPEC §9.6). A body with more is EINVAL.
 
+## <a id="AckOf"></a>func AckOf
+
+```go
+func AckOf(m Message) (int, bool)
+```
+
+AckOf is the ack a command carries (SPEC §9.10), and whether it has a valid one: a whole number from 0 to 2^53 − 1.
+
 ## <a id="Blur"></a>func Blur
 
 ```go
@@ -530,10 +553,10 @@ Doc creates a surface, or replaces its document (SPEC §5.1). The surface is the
 ## <a id="Edit"></a>func Edit
 
 ```go
-func Edit(names []string, opts ...ReplyOption) string
+func Edit(names []string, opts ...EditOption) string
 ```
 
-Edit takes the edit commands named (SPEC §10.6): "select-all", "copy", "cut", "paste", "undo", "redo". Their keys, the host's edit shortcuts (Caps.Edit), then reach the program as EventCommand in place of their bytes, and the terminal's menus send them with no key. Each Edit replaces the last; none takes nothing. It holds for the screen it is sent on: a full-screen program sends it after switching to the alternate screen, and leaving it drops it.
+Edit takes the edit commands named (SPEC §10.6): "select-all", "copy", "cut", "paste", "undo", "redo". Their keys, the host's edit shortcuts (Caps.Edit), then reach the program as EventCommand in place of their bytes, and the terminal's menus send them with no key. Each Edit replaces the last; none takes nothing. It holds for the screen it is sent on: a full-screen program sends it after switching to the alternate screen, and leaving it drops it. With Pace, a held key's repeats are paced.
 
 ## <a id="Encode"></a>func Encode
 
@@ -725,7 +748,7 @@ Query asks whether the terminal is a hotty host that speaks a version in Version
 func Ready(surface string, opts ...ReplyOption) string
 ```
 
-Ready answers a round of events on a paced surface that changed nothing (a=ready, V11-01, provisional): the host sends what it held. Any other command to the surface answers as well.
+Ready answers the events of a paced surface the program has read, and changes nothing (a=ready, SPEC §9.10): what its Ack covers. With no surface it answers the terminal's stream, the events with no surface. Any other command answers by its ack as well, so a program sends Ready only when it has nothing else to send. Without Ack it answers nothing: Acks.Stamp gives it one. It goes only to a 0.11 host, which a 0.10 host answers EINVAL.
 
 ## <a id="RemoveAttr"></a>func RemoveAttr
 
@@ -906,6 +929,65 @@ func WithdrawLate() string
 ```
 
 WithdrawLate withdraws a query that asked for a late answer (SPEC §4): a query that wants no answer (a=q:q=2), which takes the held one's place. It has no fence, and nothing answers it.
+
+## <a id="Acks"></a>type Acks
+
+```go
+type Acks struct {
+	// contains filtered or unexported fields
+	// contains filtered or unexported fields
+}
+```
+
+Acks keeps, for a program, how many events of each surface it has read, and how many of the terminal's stream, the events with no surface, so that every command it sends answers a paced one (SPEC §9.10, SDK.md §4.9). The SDK layer's components count each event as they hand it to the program (Read) and stamp what they send (Stamp); a program never counts. Its zero value is ready to use, in a 0.11 session; it is safe for a reader and a writer at once.
+
+### <a id="Acks.Read"></a>func (*Acks) Read
+
+```go
+func (a *Acks) Read(e Event)
+```
+
+Read counts e as read: under its surface, or the stream's with none. It is called as the event is handed to the program, before any handler runs, so an event the program drops is read too. An event of a surface a Del forgot is not counted.
+
+### <a id="Acks.Ready"></a>func (*Acks) Ready
+
+```go
+func (a *Acks) Ready() string
+```
+
+Ready is a Ready, stamped, for each paced surface whose count rose since the last ack that went to it, and for the stream where it is paced and its count rose: what a program that sends nothing after what it read sends. It is "" when none needs one, and in a session before 0.11.
+
+### <a id="Acks.Reset"></a>func (*Acks) Reset
+
+```go
+func (a *Acks) Reset(surface string)
+```
+
+Reset starts surface's count again, for a document sent again after the host lost it (SDK.md §4.3): the host takes it as new, and counts from 0.
+
+### <a id="Acks.ResetStream"></a>func (*Acks) ResetStream
+
+```go
+func (a *Acks) ResetStream()
+```
+
+ResetStream starts the stream's count again, at a new answer to the query: a late answer, or a terminal that attaches.
+
+### <a id="Acks.SetVersion"></a>func (*Acks) SetVersion
+
+```go
+func (a *Acks) SetVersion(v string)
+```
+
+SetVersion says which version the session speaks (SPEC §4): before 0.11 nothing is paced, so Stamp stamps nothing and Ready sends nothing.
+
+### <a id="Acks.Stamp"></a>func (*Acks) Stamp
+
+```go
+func (a *Acks) Stamp(cmds string) string
+```
+
+Stamp is cmds with ack on each command, in its control, on a chunked command's first chunk: a command that names a surface gets that surface's count, one with none, but the query, the stream's. An ack already there stays. On the way it notes what the commands do to the counts: a Doc starts a surface a Del forgot from 0, a placement's pace and an Edit's say what is paced. Bytes that are not hotty commands pass as they are.
 
 ## <a id="Action"></a>type Action
 
@@ -1167,9 +1249,11 @@ type Command struct {
 	// has none.
 	Text    string
 	HasText bool
-	// Count is how many of the command a held key's repeats stand for, on
-	// a placement with P (V11-01, provisional): 1 otherwise.
-	Count int
+	// Times is how many key presses the command stands for: a held key's
+	// repeats merged while the terminal's stream was paced (SPEC §10.6),
+	// 1 otherwise. A program does the command Times times, or what that
+	// many would do.
+	Times int
 }
 ```
 
@@ -1190,6 +1274,14 @@ func With(c Control, k, v string) Control
 ```
 
 With returns a copy of a control with a key set: in place if the control has it, at the end if not (SDK.md §3.2).
+
+### <a id="WithAck"></a>func WithAck
+
+```go
+func WithAck(ctl Control, n int) Control
+```
+
+WithAck is ctl with its ack set to n, as a relay sets it for each hop (SPEC §15): an ack already there takes n in its place.
 
 ### <a id="Without"></a>func Without
 
@@ -1394,19 +1486,37 @@ type Drag struct {
 	// t's box. HasTX and HasTY say whether the detail has them.
 	TX, TY       int
 	HasTX, HasTY bool
-	// Points are the steps a precise drag went through since the event
-	// before it, oldest first, the last at X and Y: in a drag or a dragend,
-	// on an element with path in its data-on, on a placement with P
-	// (V11-01, provisional). A coalesced drag, and every drag elsewhere,
-	// has none.
+	// Points are every move a precise drag made since the event before
+	// it, oldest first, the last at X and Y: in a drag or a dragend of an
+	// element with path in its data-on (SPEC §9.1). A drag elsewhere has
+	// none.
 	Points []Point
-	// Pressures are a pen's pressure at each of Points, from 0 to 1: nil
-	// for a mouse, a touch, and a host that can't read it.
-	Pressures []float64
+	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
+	// a mouse, a touch, and a host that can't read it.
+	Pressure []float64
 }
 ```
 
 Drag is where a drag's pointer is (SPEC §9.1); the modifier keys held are the event's Mods.
+
+## <a id="EditOption"></a>type EditOption
+
+```go
+type EditOption interface {
+	// contains filtered or unexported methods
+	// contains filtered or unexported fields
+}
+```
+
+EditOption is an option of Edit: a ReplyOption, or Pace.
+
+### <a id="Pace"></a>func Pace
+
+```go
+func Pace() EditOption
+```
+
+Pace paces a held key's repeats by the program's answers (pace=1, SPEC §10.6): while the terminal's stream has a round out, the host holds the next repeat and merges those after it into one command with Times. The program answers the stream as it answers a paced surface (Ready with no surface). Like the commands taken, it belongs to the screen.
 
 ## <a id="Error"></a>type Error
 
@@ -1465,13 +1575,13 @@ type Event struct {
 	// and its value: two fields of one name are two pairs.
 	Fields []FormField
 	// Mods are the modifier keys held (ModShift, …), as bits: in a click,
-	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart
-	// and a wheel.
+	// a press, a contextmenu, an auxclick, a drag's events, a gesturestart,
+	// a wheel and a move.
 	Mods int
 	// Pointer is the kind of pointer that made the event (SPEC §9), as it
 	// came, a later kind included (PointerKind says how to take it): in a click, a
-	// press, a contextmenu, a dragstart, a gesturestart, a wheel and a
-	// pointer. Empty from the keyboard, on a drag's drag and dragend and a
+	// press, a contextmenu, a dragstart, a gesturestart, a wheel, a move
+	// and a pointer. Empty from the keyboard, on a drag's drag and dragend and a
 	// gesture's gesture and gestureend, which belong to their start, and in
 	// a 0.9 session.
 	Pointer string
@@ -1491,9 +1601,15 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's; and a tap's press's
-	// steps in t, for a t with data-steps (X and Y only; V11, provisional).
+	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
+	// Step is where in t the pointer was, for a t with data-steps (SPEC
+	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
+	// a pointer; nil otherwise.
+	Step *Step
+	// Move is a move's (SPEC §9.4); its modifier keys are Mods, its kind
+	// of pointer Pointer.
+	Move *Move
 	// Gesture is a gesturestart's, a gesture's or a gestureend's (SPEC
 	// §9.8); nil when the detail has no c or r.
 	Gesture *Gesture
@@ -1979,6 +2095,26 @@ type Message struct {
 
 Message is one hotty message: a reply or an event from the host, or a command from the program (what a host, a relay or a test decodes). Its control is in the order the keys came, so a relay that forwards it sends the same bytes.
 
+## <a id="Move"></a>type Move
+
+```go
+type Move struct {
+	// Out is true when the pointer left the element, or a button was
+	// pressed. Col, Row, X and Y are then 0.
+	Out bool
+	// Col and Row are the surface's cell under the pointer, counted as a
+	// drag's are.
+	Col, Row int
+	// X and Y are the pointer's step in the element, for an element with
+	// data-steps, as a drag's are. HasX and HasY say whether the detail
+	// has them.
+	X, Y       int
+	HasX, HasY bool
+}
+```
+
+Move is where a move says the pointer is over an element with move in its data-on (SPEC §9.4); the element is the event's Target.
+
 ## <a id="Op"></a>type Op
 
 ```go
@@ -2174,13 +2310,6 @@ type Placement struct {
 	// for a hint of the program's own, or to clear what it lit outside
 	// the surface when the pointer goes onto it (SPEC §9.4).
 	Hover Flag
-	// Paced asks the host to pace the surface's frequent events by the
-	// program's answers (P, V11-01, provisional): it holds the next drag,
-	// wheel, gesture, hover, caret, view, fit, input and repeated command
-	// until the program sends the surface anything, Ready when nothing
-	// changed, and merges what it held meanwhile. A program that sets it
-	// MUST answer each round of events.
-	Paced Flag
 	// KeepCursor leaves the cursor where it was (C=1). Otherwise the host
 	// moves it to the start of the line below the placement, as text would.
 	KeepCursor bool
@@ -2192,9 +2321,17 @@ type Placement struct {
 	// A host without FeatureBackdrop ignores it and draws the surface over
 	// the text, so a program sets it only where HasFeature says so.
 	//
-	// It is the last of the fields, as SDK.md's names list them (Appendix
-	// A), though b goes out after z.
+	// It is the last of the fields but Pace, as SDK.md's names list them
+	// (Appendix A), though b goes out after z.
 	Backdrop bool
+	// Pace asks the host to pace the surface's frequent events by the
+	// program's answers (pace, SPEC §9.10): while a round of them is out,
+	// it holds the next drag, move, wheel, gesture, hover, caret, view, fit
+	// and input, and merges them, until a command to the surface carries
+	// an ack that covers the round. A program that sets it MUST answer
+	// each round it reads: the SDK layer's Acks count for it, and Ready
+	// answers when nothing else goes to the surface. It goes out after v.
+	Pace Flag
 }
 ```
 
@@ -2241,10 +2378,10 @@ ReadKey reads a key's name as the Platform reads it (SPEC §10.4): as ParseKey d
 ## <a id="Point"></a>type Point
 
 ```go
-type Point struct{ X, Y, T int }
+type Point struct{ X, Y, MS int }
 ```
 
-Point is a step a precise drag went through (V11-01, provisional): X and Y as Drag's, and T the whole milliseconds since the drag's dragstart, by the device's event times. On the wire it is the array \[x, y, t].
+Point is a step a precise drag went through (SPEC §9.1): X and Y as Drag's, and T the whole milliseconds since the drag's dragstart, by the platform's times for its moves. On the wire it is the array \[x, y, ms].
 
 ### <a id="Point.DecodeMsg"></a>func (*Point) DecodeMsg
 
@@ -2408,6 +2545,14 @@ type ReplyOption struct {
 ```
 
 ReplyOption sets the reply a command asks for (SPEC §3.5): every command takes one, Doc as a DocOption. N and Q make them, in either order.
+
+### <a id="Ack"></a>func Ack
+
+```go
+func Ack(n int) ReplyOption
+```
+
+Ack answers a paced surface, or the terminal's stream for a command with no surface (ack, SPEC §9.10): n is how many of its events the program is done with. It goes out last, after n and q. A program seldom gives it: Acks keeps the count and stamps it for the program.
 
 ### <a id="N"></a>func N
 
@@ -2602,6 +2747,17 @@ func (z Size) Msgsize() (s int)
 ```
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+
+## <a id="Step"></a>type Step
+
+```go
+type Step struct {
+	X, Y       int
+	HasX, HasY bool
+}
+```
+
+Step is where in an element the pointer was, for an element with data-steps (SPEC §9, Steps): a step from 0 to its count, along its width and down its height, measured as a drag's are. HasX and HasY say whether the detail has them.
 
 ## <a id="TouchArea"></a>type TouchArea
 
