@@ -55,6 +55,82 @@ var pointerHits = map[int]cellHits{
 	182: hoverHits,
 	202: {{Col: 3, Row: 1}: ""},
 	211: {{Col: 3, Row: 0}: "cv", {Col: 3, Row: 2}: "n"},
+	224: {{Col: 3, Row: 0}: "h1", {Col: 3, Row: 1}: "h2", {Col: 3, Row: 2}: "h3"},
+}
+
+// boxHit is the element at cell in a document whose elements are placed
+// by left, top, width and height in cells, calc(N*var(--hotty-cell-w))
+// and the like, each inside its parent: the innermost that holds the
+// cell, the body for none, and false where the document places nothing.
+func boxHit(doc *html.Node, cell hotty.Cell) (*html.Node, bool) {
+	var hit *html.Node
+	placed := false
+	var walk func(n *html.Node, x, y int)
+	walk = func(n *html.Node, x, y int) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			cx, cy := x, y
+			if box, ok := cellBox(c); ok {
+				placed = true
+				cx, cy = x+box[0], y+box[1]
+				if cell.Col >= cx && cell.Col < cx+box[2] && cell.Row >= cy && cell.Row < cy+box[3] {
+					hit = c
+				}
+			}
+			walk(c, cx, cy)
+		}
+	}
+	walk(doc, 0, 0)
+	if hit == nil {
+		hit = find(doc, func(n *html.Node) bool { return n.DataAtom == atom.Body })
+	}
+	return hit, placed
+}
+
+// boxCenter is the middle cell of the element with id in a document
+// whose elements are placed in cells, and whether it is placed.
+func boxCenter(doc *html.Node, id string) (hotty.Cell, bool) {
+	var out hotty.Cell
+	found := false
+	var walk func(n *html.Node, x, y int)
+	walk = func(n *html.Node, x, y int) {
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			cx, cy := x, y
+			if box, ok := cellBox(c); ok {
+				cx, cy = x+box[0], y+box[1]
+				if v, _ := attr(c, "id"); v == id {
+					out, found = hotty.Cell{Col: cx + box[2]/2, Row: cy + box[3]/2}, true
+				}
+			}
+			walk(c, cx, cy)
+		}
+	}
+	walk(doc, 0, 0)
+	return out, found
+}
+
+// cellBox is an element's left, top, width and height in cells, from its
+// style.
+func cellBox(n *html.Node) ([4]int, bool) {
+	style, ok := attr(n, "style")
+	if n.Type != html.ElementNode || !ok {
+		return [4]int{}, false
+	}
+	var box [4]int
+	found := 0
+	for decl := range strings.SplitSeq(style, ";") {
+		k, v, _ := strings.Cut(decl, ":")
+		i := slices.Index([]string{"left", "top", "width", "height"}, strings.TrimSpace(k))
+		v = strings.TrimSpace(v)
+		if i < 0 || !strings.HasPrefix(v, "calc(") {
+			continue
+		}
+		num, _, _ := strings.Cut(strings.TrimPrefix(v, "calc("), "*")
+		if x, err := strconv.Atoi(num); err == nil {
+			box[i] = x
+			found++
+		}
+	}
+	return box, found == 4
 }
 
 type vectorPointer struct {
@@ -65,12 +141,14 @@ type vectorPointer struct {
 	lastRaw, count  int
 	lastClick       *html.Node
 	namedCells      map[string]hotty.Cell
+	box             *html.Node // the element boxHit found, if any
 }
 
 func (p *vectorPointer) step(t *testing.T, i int, h *Host, st vectorStep) {
 	t.Helper()
 	if st.Pointer == "move" {
 		p.surface = st.PointerSurface
+		p.box = nil
 		p.named = json.Unmarshal(st.PointerAt, &p.target) == nil
 		if p.named {
 			if p.namedCells == nil {
@@ -78,6 +156,12 @@ func (p *vectorPointer) step(t *testing.T, i int, h *Host, st vectorStep) {
 			}
 			// Distinct synthetic cells for named targets model movement.
 			cell, ok := p.namedCells[p.target]
+			if s := h.surfaces[p.surface]; s != nil {
+				// A document placed in cells has the element's middle.
+				if c, placed := boxCenter(s.doc, p.target); placed {
+					cell, ok = c, true
+				}
+			}
 			if !ok {
 				cell = hotty.Cell{Col: -2 * (len(p.namedCells) + 1)}
 				p.namedCells[p.target] = cell
@@ -91,6 +175,11 @@ func (p *vectorPointer) step(t *testing.T, i int, h *Host, st vectorStep) {
 			p.cell = hotty.Cell{Col: raw[0], Row: raw[1]}
 			var ok bool
 			p.target, ok = pointerHits[p.fixture][p.cell]
+			if !ok {
+				if s := h.surfaces[p.surface]; s != nil {
+					p.box, ok = boxHit(s.doc, p.cell)
+				}
+			}
 			if !ok {
 				t.Fatalf("step %d: fixture %d has no hit input for %v", i, p.fixture, p.cell)
 			}
@@ -213,6 +302,11 @@ func (p *vectorPointer) location(t *testing.T, h *Host) pointerLocation {
 		return at
 	}
 	at.surface = s
+	switch {
+	case p.box != nil:
+		at.element = p.box
+		return at
+	}
 	switch p.target {
 	case "":
 		at.element = find(s.doc, func(n *html.Node) bool { return n.DataAtom == atom.Body })

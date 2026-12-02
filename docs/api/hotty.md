@@ -92,6 +92,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func Versions() []string`](#Versions)
 - [`func WithdrawLate() string`](#WithdrawLate)
 - [`type Acks`](#Acks)
+  - [`func (a *Acks) Owed() bool`](#Acks.Owed)
   - [`func (a *Acks) Read(e Event)`](#Acks.Read)
   - [`func (a *Acks) Ready() string`](#Acks.Ready)
   - [`func (a *Acks) Reset(surface string)`](#Acks.Reset)
@@ -941,6 +942,14 @@ type Acks struct {
 
 Acks keeps, for a program, how many events of each surface it has read, and how many of the terminal's stream, the events with no surface, so that every command it sends answers a paced one (SPEC §9.10, SDK.md §4.9). The SDK layer's components count each event as they hand it to the program (Read) and stamp what they send (Stamp); a program never counts. Its zero value is ready to use, in a 0.11 session; it is safe for a reader and a writer at once.
 
+### <a id="Acks.Owed"></a>func (*Acks) Owed
+
+```go
+func (a *Acks) Owed() bool
+```
+
+Owed reports whether Ready would send anything.
+
 ### <a id="Acks.Read"></a>func (*Acks) Read
 
 ```go
@@ -979,7 +988,7 @@ ResetStream starts the stream's count again, at a new answer to the query: a lat
 func (a *Acks) SetVersion(v string)
 ```
 
-SetVersion says which version the session speaks (SPEC §4): before 0.11 nothing is paced, so Stamp stamps nothing and Ready sends nothing.
+SetVersion says which version the session speaks (SPEC §4): before 0.11 nothing is paced, so Stamp stamps nothing and Ready sends nothing. "" is this package's Version.
 
 ### <a id="Acks.Stamp"></a>func (*Acks) Stamp
 
@@ -987,7 +996,7 @@ SetVersion says which version the session speaks (SPEC §4): before 0.11 nothing
 func (a *Acks) Stamp(cmds string) string
 ```
 
-Stamp is cmds with ack on each command, in its control, on a chunked command's first chunk: a command that names a surface gets that surface's count, one with none, but the query, the stream's. An ack already there stays. On the way it notes what the commands do to the counts: a Doc starts a surface a Del forgot from 0, a placement's pace and an Edit's say what is paced. Bytes that are not hotty commands pass as they are.
+Stamp is cmds with ack on each command, in its control, on a chunked command's first chunk, after every other key and before o and m: a command that names a surface gets that surface's count, one with none, but the query, the stream's. An ack already there stays. On the way it notes what the commands do to the counts: a Del, a DelAll and a full reset (RIS) forget surfaces, which their next Doc starts from 0; a placement's pace and an Edit's say what is paced. Bytes that are not hotty commands pass as they are.
 
 ## <a id="Action"></a>type Action
 

@@ -76,6 +76,7 @@ func (h *Host) Key(key string) (used bool) {
 		return true
 	}
 	if seq := keySequence(key); seq != "" {
+		h.flushHeld()
 		h.in.write(seq)
 	}
 	return false

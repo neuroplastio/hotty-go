@@ -1751,7 +1751,7 @@ func TestContextMenu(t *testing.T) {
 // goes on in that version.
 func TestQueryVersions(t *testing.T) {
 	for _, c := range []struct{ v, want string }{
-		{"0.9,0.10", "0.10"}, {"0.10,0.9", "0.10"}, {"0.9", "0.9"}, {"0.10", "0.10"}, {"0.8", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
+		{"0.10,0.11", "0.11"}, {"0.11,0.10", "0.11"}, {"0.10", "0.10"}, {"0.11", "0.11"}, {"0.9", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil))
@@ -1759,7 +1759,7 @@ func TestQueryVersions(t *testing.T) {
 		m, _ := d.Feed(oscs(h.drain())[0])
 		r, _ := hotty.ReplyOf(m)
 		switch {
-		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.9,0.10"):
+		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.10,0.11"):
 			t.Errorf("v=%s: %+v", c.v, r)
 		case c.want != "" && (!r.OK || r.Caps == nil || r.Caps.V != c.want || h.version != c.want):
 			t.Errorf("v=%s: %+v", c.v, r)
@@ -1767,17 +1767,16 @@ func TestQueryVersions(t *testing.T) {
 	}
 }
 
-// A secondary press with Alt held is the program's in both 0.9 and 0.10,
-// and the pointer leaves the window (SPEC §9.2); a 0.10 session hears the
-// kind first, as a press with Alt is a press, and a 0.9 one none of it.
+// A secondary press with Alt held is the program's in both 0.10 and 0.11,
+// and the pointer leaves the window (SPEC §9.2); the session hears the
+// kind first, as a press with Alt is a press.
 func TestContextMenuAltByVersion(t *testing.T) {
 	for _, c := range []struct {
 		v          string
 		alt, plain []string
 	}{
-		{"0.9,0.10", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
+		{"0.10,0.11", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
 		{"0.10", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
-		{"0.9", []string{`ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"r":0}`}},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil),
@@ -1872,19 +1871,4 @@ func TestAuxButtonsAndMenuKey(t *testing.T) {
 	if h.Key("shift+f10") {
 		t.Error("own keymap did not give Shift+F10 to the program")
 	}
-
-	// A 0.9 session has the same buttons, without the kind.
-	send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "v", V: "0.9"}}, nil))
-	send(h, hotty.Focus("s", "menu"))
-	h.drain()
-	_ = h.AuxClick("s", "aux", hotty.ButtonMiddle, 2, 1)
-	_ = h.ContextMenu("s", "menu", 1, 0)
-	if err := h.DragStartButton("s", "aux", hotty.ButtonForward, 2, 1); err != nil {
-		t.Errorf("0.9 auxiliary drag: %v", err)
-	}
-	if !h.Key("context_menu") {
-		t.Error("0.9 menu key went to the program")
-	}
-	expect(t, sent(h), `ev auxclick t=aux {"button":1,"c":2,"href":"/docs","r":1,"value":"open"}`,
-		`ev contextmenu t=menu {"c":1,"r":0}`, `ev dragstart t=aux {"button":4,"c":2,"r":1}`, "ev contextmenu t=menu")
 }

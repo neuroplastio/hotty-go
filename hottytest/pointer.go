@@ -79,6 +79,7 @@ func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string)
 }
 
 func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
+	h.moveOut() // before the press's own events
 	p := &h.pointer
 	kind := h.pointerKind()
 	h.pointed(kind)
@@ -146,6 +147,7 @@ func (h *Host) pointerMove(at pointerLocation, pastSlop bool, keys []string) {
 	}
 	if !h.pointerHeld() {
 		h.hoverAt(at.surface, at.id(), at.Col, at.Row)
+		h.moveAt(at, keys)
 		return
 	}
 	if p.aux != nil && pastSlop && listens("drag")(p.aux) {
@@ -290,7 +292,7 @@ func (h *Host) contextMenuAt(at pointerLocation, mods int, kind string) {
 	}
 	id, _ := attr(n, "id")
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: at.surface.name, Target: id, Kind: hotty.EventContextMenu,
-		At: &at.Cell, Mods: mods, Pointer: h.kindOf(kind)}))
+		At: &at.Cell, Mods: mods, Pointer: kind}))
 }
 
 // AuxClick plays another button's press and release at the same location.
@@ -344,4 +346,51 @@ func (h *Host) auxTarget(el *html.Node, button int) *html.Node {
 		return nil
 	}
 	return closest(el, func(n *html.Node) bool { return !hyperlink(n) && listens("aux")(n) })
+}
+
+// moveAt says where the pointer is over the element with move in its
+// data-on under it (SPEC §9.4): the nearest from the element under the
+// pointer outward, none where it has no id. Leaving one says out. Only a
+// 0.11 session with the feature hover hears it.
+func (h *Host) moveAt(at pointerLocation, keys []string) {
+	if !h.paces() || !h.hears(hotty.FeatureHover) {
+		return
+	}
+	var on *html.Node
+	id := ""
+	if s := at.surface; s != nil && s.placed && !s.detached {
+		if on = closest(at.element, listens("move")); on != nil {
+			id, _ = attr(on, "id")
+		}
+	}
+	if h.movingIn != at.surface || h.moving != id {
+		h.moveOut()
+	}
+	if id == "" {
+		return
+	}
+	h.moving, h.movingIn = id, at.surface
+	m := map[string]any{"c": at.Col, "r": at.Row, "pointer": h.pointerKind()}
+	if mods := modBits(keys); mods != 0 {
+		m["mods"] = mods
+	}
+	if n := steps(on); at.step != nil && on == at.element {
+		if n[0] > 0 {
+			m["x"] = min(at.step[0], n[0])
+		}
+		if n[1] > 0 {
+			m["y"] = min(at.step[1], n[1])
+		}
+	}
+	h.event(at.surface, hotty.EventMove, id, m)
+}
+
+// moveOut tells the element the pointer was moving over that it left.
+func (h *Host) moveOut() {
+	if s, id := h.movingIn, h.moving; s != nil {
+		h.moving, h.movingIn = "", nil
+		if s.placed && !s.detached {
+			h.event(s, hotty.EventMove, id, map[string]bool{"out": true})
+		}
+	}
 }

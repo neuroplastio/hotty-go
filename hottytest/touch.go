@@ -30,26 +30,12 @@ func (h *Host) pointerKind() string {
 	return h.kind
 }
 
-// legacy reports whether the session is 0.9's (HOST.md §5): its events
-// carry no kind, finger or cut, it hears no pointer event, and its data-on
-// has no gesture or wheel.
-func (h *Host) legacy() bool { return h.version == "0.9" }
-
-// kindOf is the kind a detail carries for input by kind: none in a 0.9
-// session.
-func (h *Host) kindOf(kind string) string {
-	if h.legacy() {
-		return ""
-	}
-	return kind
-}
-
 // pointed is input by a pointer of kind, a press, a touch or a wheel, on
 // a surface or the cells: a program that queried, in a session that has
 // the event, hears a pointer event first where it last heard of another
 // kind or of none (SPEC §9).
 func (h *Host) pointed(kind string) {
-	if h.text || !h.queried || h.legacy() || kind == h.told {
+	if h.text || !h.queried || kind == h.told {
 		return
 	}
 	h.told = kind
@@ -99,12 +85,6 @@ func (h *Host) touchDragStart(surface, id string, c, r, x, y int, keys []string)
 	if h.alt1(keys) {
 		// A touch that begins with Alt held is never a drag (SPEC §9.1).
 		return 0, nil
-	}
-	if h.legacy() && len(h.fingers) > 0 {
-		for _, f := range slices.Sorted(maps.Keys(h.fingers)) {
-			h.cutDrag(h.fingers[f])
-		}
-		return 0, ErrNoReport
 	}
 	if g := h.gesture; g != nil && g.s == s {
 		// A finger on a surface with a gesture joins it; this host takes
@@ -211,9 +191,6 @@ func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string)
 	}
 	kind := h.pointerKind()
 	h.pointed(kind)
-	if h.legacy() {
-		return ErrNoReport
-	}
 	on := closest(el, listens("gesture"))
 	if on == nil {
 		return ErrNoReport
@@ -332,7 +309,7 @@ func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error {
 // wheelAt turns the wheel at, over the cells where at has no surface.
 func (h *Host) wheelAt(at pointerLocation, w hotty.Wheel, keys []string) error {
 	h.pointed(hotty.PointerMouse)
-	if at.surface == nil || h.legacy() {
+	if at.surface == nil {
 		return ErrNoReport
 	}
 	on := closest(at.element, listens("wheel"))

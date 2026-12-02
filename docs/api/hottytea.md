@@ -510,7 +510,7 @@ Detect asks the terminal whether it is a host (SPEC §4): return it from Init. U
 func (h *Session) Flush() tea.Cmd
 ```
 
-Flush returns the command that writes what is queued, as one tea.Raw, or nil when nothing was queued since the last Flush: return it from Update.
+Flush returns the command that writes what is queued, as one tea.Raw, or nil when nothing was queued since the last Flush and no paced surface is owed an answer: return it from Update. What it writes answers what the program has read (SPEC §9.10): each command carries the count, and a paced surface, or the terminal's stream paced by an Edit, that is sent nothing else gets hotty.Ready.
 
 Bubble Tea runs each command on a goroutine of its own, so two updates' commands may run in either order. The command therefore takes the queue when it runs, not when it is made: whichever runs first writes everything queued so far, in order, and a later one what is left, if anything.
 
@@ -631,6 +631,16 @@ type Surface struct {
 	// surface: for a hint of the program's own, or to clear what it lit
 	// outside the surface (SPEC §9.4).
 	Hover bool
+	// Pace asks the host to pace the surface's frequent events by the
+	// program's answers (SPEC §9.10): while the program has not read the
+	// last of them, the host holds the next drags, moves, wheels, gestures
+	// and hovers, and merges them, so the program never reads a backlog.
+	// The Session answers for the program: each command it writes carries
+	// what the program has read, and after a read that sent the surface
+	// nothing it sends hotty.Ready. A drag merged this way says where the
+	// pointer is now; one of an element with path in its data-on keeps
+	// every point in Drag.Points (SPEC §9.1).
+	Pace bool
 	// Scroll asks the host to scroll the document itself along these axes
 	// (hotty.ScrollVertical, hotty.ScrollHorizontal; SPEC §5.3): the
 	// wheel, a touchpad, touch and the scrolling keys move it, and the

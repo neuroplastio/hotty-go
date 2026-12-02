@@ -20,7 +20,7 @@ func TestPointerKind(t *testing.T) {
 	h := shown(t, "s", `<button id=b>b</button><div id=c data-on=contextmenu>c</div>`)
 	_ = h.Click("s", "b")
 	expect(t, sent(h), "ev focus t=b", `ev click t=b {"pointer":"mouse"}`)
-	query(h, "0.9,0.10")
+	query(h, "0.10,0.11")
 	h.UsePointer(hotty.PointerPen)
 	_ = h.Click("s", "b")
 	_ = h.ContextMenu("s", "c", 0, 1)
@@ -35,12 +35,6 @@ func TestPointerKind(t *testing.T) {
 		t.Error("enter on a button was not the surface's")
 	}
 	expect(t, sent(h), "ev click t=b")
-
-	query(h, "0.9")
-	h.UsePointer(hotty.PointerTouch)
-	_ = h.Click("s", "b")
-	_ = h.ContextMenu("s", "c", 0, 1)
-	expect(t, sent(h), "ev click t=b", `ev contextmenu t=c {"c":0,"r":1}`)
 }
 
 // Each finger drags on its own, with its finger, the lowest free; a tap
@@ -110,23 +104,6 @@ func TestFingers(t *testing.T) {
 	}
 }
 
-// In a 0.9 session a second finger ends the first's drag, with no cut, and
-// drags nothing; no event carries a finger (HOST.md §5).
-func TestFingers09(t *testing.T) {
-	h := shown(t, "m", `<div id=fa data-on=drag>a</div><div id=fb data-on=drag>b</div><p id=p>p</p>`)
-	query(h, "0.9")
-	if _, err := h.TouchDragStart("m", "fa", 1, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.TouchDragStart("m", "fb", 5, 0); !errors.Is(err, ErrNoReport) {
-		t.Errorf("a second finger dragged: %v", err)
-	}
-	expect(t, sent(h), `ev dragstart t=fa {"c":1,"r":0}`, `ev dragend t= {"c":1,"r":0}`)
-	if _, err := h.TouchDragStart("m", "p", 1, 0); !errors.Is(err, ErrNoReport) {
-		t.Errorf("a touch on what does not drag: %v", err)
-	}
-}
-
 // Two fingers on an element with gesture: gesturestart after the finger
 // drags it takes over end with cut, then the transform since the start,
 // then gestureend (SPEC §9.8).
@@ -169,7 +146,7 @@ func TestGesture(t *testing.T) {
 		`ev gestureend t=map {"angle":0,"c":1,"fingers":2,"r":0,"scale":1,"x":0,"y":0}`)
 	for _, c := range []struct {
 		doc, v, id string
-	}{{`<div id=plain>p</div>`, "0.10", "plain"}, {`<div data-on=gesture><p id=in>in</p></div>`, "0.10", "in"}, {`<div id=map data-on=gesture>m</div>`, "0.9", "map"}} {
+	}{{`<div id=plain>p</div>`, "0.10", "plain"}, {`<div data-on=gesture><p id=in>in</p></div>`, "0.11", "in"}} {
 		h := shown(t, "g", c.doc)
 		query(h, c.v)
 		if err := h.GestureStart("g", c.id, hotty.Gesture{Fingers: 2}); !errors.Is(err, ErrNoReport) {
@@ -186,7 +163,7 @@ func TestGesture(t *testing.T) {
 }
 
 // The wheel over an element with wheel is its own, in CSS pixels with its
-// steps; elsewhere, and in a 0.9 session, it is the terminal's (SPEC §9.9).
+// steps; elsewhere it is the terminal's (SPEC §9.9).
 func TestWheel(t *testing.T) {
 	h := shown(t, "w", `<div id=cv data-on=wheel data-steps="0 4"><p id=in>in</p></div><p id=n>n</p><div data-on=wheel><p id=anon>a</p></div>`)
 	if err := h.Wheel("w", "in", hotty.Wheel{DY: -40.5, Col: 3, Row: 0, Y: 9, Precise: true}, "ctrl"); err != nil {
@@ -203,11 +180,6 @@ func TestWheel(t *testing.T) {
 	if h.Wheel("x", "cv", hotty.Wheel{}) == nil || h.Wheel("w", "nope", hotty.Wheel{}) == nil {
 		t.Error("a wheel over nothing")
 	}
-	query(h, "0.9")
-	if err := h.Wheel("w", "cv", hotty.Wheel{DY: 1}); !errors.Is(err, ErrNoReport) {
-		t.Errorf("a 0.9 session read wheel: %v", err)
-	}
-	expect(t, sent(h))
 	send(h, hotty.Detach("w"))
 	if err := h.Wheel("w", "cv", hotty.Wheel{}); !errors.Is(err, ErrDetached) {
 		t.Errorf("detached: %v", err)

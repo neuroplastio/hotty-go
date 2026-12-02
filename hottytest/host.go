@@ -14,9 +14,9 @@
 // command as SPEC §3.6 has hosts do. It passes the hotty conformance
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
-// features it lacks. It speaks 0.10 and 0.9 (HOST.md §5): a 0.9 session
-// hears no pointer event and no kind, finger or cut, and reads no gesture
-// or wheel in data-on. It lays nothing
+// features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session
+// is paced not at all, and hears no move, no step on a click, no point of
+// a drag and no times on a command. It lays nothing
 // out and draws no pixels: a placement with auto rows gets an estimate
 // (AutoRows), nothing in it scrolls, and a test says where in an element a
 // pointer is (ContextMenu, AuxClick, DragStartStep). A document change
@@ -71,6 +71,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
@@ -78,6 +79,7 @@ import (
 
 	"github.com/tinylib/msgp/msgp"
 	"neuroplast.io/hotty-go"
+	"neuroplast.io/hotty-go/pace"
 )
 
 // Errors of the user's actions.
@@ -278,6 +280,14 @@ type Host struct {
 	faultOp  int                // the index of the op a delta failed at, or -1
 	prefix   *Surface           // the surface whose keys all reach the program, while it has the keyboard (SPEC §10.5)
 	alt      bool               // the alternate screen is on
+	// pacer holds and merges the events of surfaces placed with pace=1,
+	// and the stream's after an Edit with pace=1, with a window of one
+	// round, in a 0.11 session (SPEC §9.10).
+	pacer pace.Pacer
+	// moving is the element with move in its data-on the pointer is over,
+	// on movingIn, which last heard a move (SPEC §9.4).
+	moving   string
+	movingIn *Surface
 
 	// The program's touch areas (a=touch, SPEC §9.6) on the main and the
 	// alternate screen.
@@ -395,6 +405,7 @@ func (h *Host) Type(keys string) {
 			h.menuKey(k)
 		}
 	}
+	h.flushHeld()
 	h.mu.Unlock()
 	h.in.write(keys)
 }
@@ -616,6 +627,12 @@ func (h *Host) protocol(format string, args ...any) {
 // command carries out one command and answers it (SPEC §3.6).
 func (h *Host) command(m hotty.Message) {
 	a := hotty.Get(m.Control, "a")
+	if h.paces() {
+		// What the command's ack releases goes after its reply.
+		h.pacer.Window = 1
+		h.pacer.Command(time.Now(), m)
+		defer h.release()
+	}
 	h.faultOp = -1
 	code, detail, extra := h.do(a, m)
 	if code == "" {
@@ -671,8 +688,28 @@ func (h *Host) command(m hotty.Message) {
 }
 
 // send writes a message to the program's input: never compressed, as no
-// host compresses (SPEC §3.3).
+// host compresses (SPEC §3.3). An event goes through the pacer, which may
+// hold it; anything else sends what it holds first.
 func (h *Host) send(enc string) {
+	var d hotty.Decoder
+	m, r := d.Feed(enc)
+	if r == hotty.Complete && h.paces() {
+		if ev, ok := hotty.EventOf(m); ok {
+			// The test gives a precise drag's points (DragPath): the pacer
+			// only merges them.
+			for _, e := range h.pacer.Pace(time.Now(), []hotty.Event{ev}, nil, pace.Meta{}) {
+				h.write(hotty.EncodeEvent(e))
+			}
+			return
+		}
+	}
+	h.flushHeld()
+	h.write(enc)
+}
+
+// write writes a message to the program's input, noting a reply or an
+// event.
+func (h *Host) write(enc string) {
 	var d hotty.Decoder
 	if m, r := d.Feed(enc); r == hotty.Complete {
 		if _, ok := hotty.ReplyOf(m); ok {
@@ -685,6 +722,36 @@ func (h *Host) send(enc string) {
 	h.in.write(enc)
 }
 
+// paces reports whether the session paces: a 0.11 one.
+func (h *Host) paces() bool { return h.version == "" || h.version == hotty.Version }
+
+// flushHeld sends what the pacer holds, before anything else the host
+// writes to the program's input: a key's bytes, a reply (SPEC §9.10).
+func (h *Host) flushHeld() {
+	if !h.paces() {
+		return
+	}
+	for _, e := range h.pacer.Flush(time.Now()) {
+		h.write(hotty.EncodeEvent(e))
+	}
+}
+
+// release sends what an answer released.
+func (h *Host) release() {
+	for _, e := range h.pacer.Pace(time.Now(), nil, nil, pace.Meta{}) {
+		h.write(hotty.EncodeEvent(e))
+	}
+}
+
+// Paced reports whether a surface is paced (pace=1); "" is the terminal's
+// stream (an Edit with Pace). Its held events wait for the program's
+// answer, as SPEC §9.10 has a host keep one round out.
+func (h *Host) Paced(surface string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.paces() && h.pacer.Paced(surface)
+}
+
 func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.Control) {
 	if a == "q" {
 		// This host speaks hotty.Versions (SPEC §4, §15): the reply says
@@ -693,6 +760,18 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 			return hotty.EVERSION, strings.Join(hotty.Versions(), ","), nil
 		}
 		return "", "", nil
+	}
+	if h.paces() {
+		// ack is a whole number up to 2^53 − 1, or the command is not
+		// applied (SPEC §9.10). What it answers, the pacer has taken.
+		if _, ok := hotty.Lookup(m.Control, "ack"); ok {
+			if _, valid := hotty.AckOf(m); !valid {
+				return hotty.EINVAL, "bad ack", nil
+			}
+		}
+		if a == "ready" && !hotty.Has(m.Control, "s") {
+			return "", "", nil
+		}
 	}
 	if a == "res" {
 		id := hotty.Get(m.Control, "id")
@@ -737,6 +816,10 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 	}
 	switch a {
 	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit":
+	case "ready":
+		if !h.paces() {
+			return hotty.EINVAL, "unknown action " + a, nil
+		}
 	default:
 		return hotty.EINVAL, "unknown action " + a, nil
 	}
@@ -774,6 +857,8 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		return hotty.ENOENT, "no surface " + name, nil
 	}
 	switch a {
+	case "ready":
+		// What it answers, the pacer has taken.
 	case "hit":
 		for _, key := range []string{"c", "r"} {
 			v := strings.TrimPrefix(hotty.Get(m.Control, key), "-")
@@ -1334,7 +1419,7 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind str
 			if mods != 0 {
 				detail["mods"] = mods
 			}
-			if k := h.kindOf(kind); k != "" {
+			if k := kind; k != "" {
 				detail["pointer"] = k
 			}
 			if u := s.resolve(rep); u != "" {
@@ -1356,7 +1441,7 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind str
 	if mods != 0 {
 		detail["mods"] = mods
 	}
-	if k := h.kindOf(kind); k != "" {
+	if k := kind; k != "" {
 		detail["pointer"] = k
 	}
 	if v, ok := attr(rep, "value"); ok {
@@ -1396,7 +1481,29 @@ type drag struct {
 	ty     int
 	kind   string // the kind of pointer that drags
 	finger *int   // a touch's finger in a session that reports it, else nil
-	cut    bool   // the session reports cut (SPEC §9.1)
+	// pts and pressure are what the next drag or dragend carries of a
+	// precise drag (DragPath).
+	pts      []hotty.Point
+	pressure []float64
+}
+
+// DragPath gives the next drag or dragend of the mouse's or the pen's drag
+// in progress its points (SPEC §9.1): every move since the event before,
+// oldest first, with a pen's pressure at each, nil for none. This host
+// measures no moves, so the test says them. Only an element with path in
+// its data-on, and steps, hears them, in a 0.11 session; a paced surface
+// merges them as a host does (SPEC §9.10).
+func (h *Host) DragPath(points []hotty.Point, pressure []float64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	d := h.drag
+	if d == nil {
+		return ErrNoDrag
+	}
+	if h.paces() && listens("path")(d.start) && (d.n[0] > 0 || d.n[1] > 0) {
+		d.pts, d.pressure = points, pressure
+	}
+	return nil
 }
 
 // DragStart presses a mouse's primary button on the element with an id and
@@ -1484,13 +1591,10 @@ func (h *Host) startDrag(s *Surface, on *html.Node, button, c, r, x, y, mods int
 	if !ok || id == "" {
 		return nil
 	}
-	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, n: steps(on), button: button, kind: kind, cut: !h.legacy()}
-	if !h.legacy() {
-		d.finger = finger
-	}
+	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, n: steps(on), button: button, kind: kind, finger: finger}
 	d.x, d.y = d.clamp(x, y)
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Target: id, Kind: hotty.EventDragStart, Button: button, Mods: mods,
-		Pointer: h.kindOf(kind), Finger: d.fingerOr(), HasFinger: d.finger != nil,
+		Pointer: kind, Finger: d.fingerOr(), HasFinger: d.finger != nil,
 		Drag: &hotty.Drag{Col: c, Row: r, X: d.x, Y: d.y, HasX: d.n[0] > 0, HasY: d.n[1] > 0}}))
 	return d
 }
@@ -1669,15 +1773,12 @@ func (h *Host) targetSteps(d *drag, t string) [2]int {
 }
 
 // cutDrag ends drag d early (SPEC §9.1): dragend, with no target, the last
-// cell the pointer was on, no step in t, and cut where the session reports
-// it.
+// cell the pointer was on, no step in t, and cut.
 func (h *Host) cutDrag(d *drag) {
 	h.dropDrag(d)
 	d.tn = [2]int{}
 	m := d.detail(d.c, d.r, nil)
-	if d.cut {
-		m["cut"] = true
-	}
+	m["cut"] = true
 	h.event(d.s, hotty.EventDragEnd, "", m)
 }
 
@@ -1713,6 +1814,21 @@ func (d *drag) detail(c, r int, keys []string) map[string]any {
 	}
 	if d.finger != nil {
 		m["finger"] = *d.finger
+	}
+	if len(d.pts) > 0 {
+		pts := make([]any, len(d.pts))
+		for i, p := range d.pts {
+			pts[i] = []any{p.X, p.Y, p.MS}
+		}
+		m["pts"] = pts
+		if len(d.pressure) == len(d.pts) {
+			pr := make([]any, len(d.pressure))
+			for i, f := range d.pressure {
+				pr[i] = f
+			}
+			m["pressure"] = pr
+		}
+		d.pts, d.pressure = nil, nil
 	}
 	return m
 }
@@ -1876,7 +1992,7 @@ func (h *Host) pressAt(s *Surface, el *html.Node, mods int, kind string) {
 	if mods != 0 {
 		detail["mods"] = mods
 	}
-	if k := h.kindOf(kind); k != "" {
+	if k := kind; k != "" {
 		detail["pointer"] = k
 	}
 	if len(detail) == 0 {

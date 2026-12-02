@@ -11,11 +11,13 @@ import "neuroplast.io/hotty-go/pace"
 
 ## <a id="pkg-overview"></a>Overview
 
-Package pace paces a surface's frequent events by the program's answers, as a host does for a surface placed with P=1. After a round of events goes out, the next drag, wheel, gesture, hover, caret, view, fit and input are held, and merged, until the program sends the surface anything (a=ready when nothing changed). One answer releases all of them. Every other event, of any surface or none, sends what is held first, then itself, so a merged event never jumps one.
+Package pace paces a surface's frequent events by the program's answers, as a host does for a surface placed with pace=1 (SPEC §9.10). While a surface has its window of rounds out, its next drag, move, wheel, gesture, hover, caret, view, fit and input are held, and merged, until a command to the surface carries an ack that covers a round (a=ready when nothing changed). The terminal's stream, the events with no surface, is paced the same way after an a=edit with pace=1: its held kind is a repeated command, merged with Times. Every other event, and anything the host writes to the program's input (Flush), sends what is held first, for every surface and the stream, so a merged event never jumps one.
 
-Drags merge per element and finger: coalesced, the last step; precise (path beside drag in the element's data-on), every step since the last sent, in Drag.Points, with T the milliseconds since the drag's dragstart. A dragend carries the steps since the last sent.
+The pacer counts the events it sends each surface, and the stream, as the program's acks count them: every event with the surface's s from the a=doc that creates it, paced or not, a merged event as one. So it sees every event the host sends (Pace) and every command the program sends (Command).
 
-On a far link one round in flight bounds the input rate by the round trip, so a surface keeps up to a window of rounds in flight (Window): the shortest answer latency over the pace the program answers at, at most one round a frame. Locally, or for a program slower than its link, that is one.
+Drags merge per element and finger: coalesced, the last step; precise (path beside drag in the element's data-on), every step since the last sent, in Drag.Points, with MS the milliseconds since the drag's dragstart. A dragend carries the steps since the last sent.
+
+On a far link one round out bounds the input rate by the round trip, so a surface keeps up to a window of rounds out (Window, HOST.md §6). Locally, or for a program slower than its link, that is one.
 
 The time is always passed in: nothing here reads the clock. A caller calls Pace with the host's events as they come; with none right after each Command, which may release what was held; and with none at Next, when held events may go without an answer.
 
@@ -26,14 +28,16 @@ The time is always passed in: nothing here reads the clock. A caller calls Pace 
 - [`type Pacer`](#Pacer)
   - [`func (p *Pacer) Any() bool`](#Pacer.Any)
   - [`func (p *Pacer) Command(now time.Time, m hotty.Message)`](#Pacer.Command)
+  - [`func (p *Pacer) Flush(now time.Time) []hotty.Event`](#Pacer.Flush)
   - [`func (p *Pacer) Next(now time.Time) (time.Time, bool)`](#Pacer.Next)
   - [`func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, target string) bool, meta Meta) []hotty.Event`](#Pacer.Pace)
   - [`func (p *Pacer) Paced(s string) bool`](#Pacer.Paced)
   - [`func (p *Pacer) Pass(events []hotty.Event)`](#Pacer.Pass)
+  - [`func (p *Pacer) Sent(s string) int`](#Pacer.Sent)
 - [`type Window`](#Window)
-  - [`func (w *Window) Answer(now time.Time, frame time.Duration) (int, bool)`](#Window.Answer)
+  - [`func (w *Window) Answer(now time.Time, frame time.Duration, ack, sent int) (int, bool)`](#Window.Answer)
   - [`func (w *Window) Room(now time.Time, frame time.Duration) bool`](#Window.Room)
-  - [`func (w *Window) Send(now time.Time, frame time.Duration)`](#Window.Send)
+  - [`func (w *Window) Send(now time.Time, frame time.Duration, limit, end int)`](#Window.Send)
   - [`func (w *Window) W() int`](#Window.W)
 
 ## <a id="pkg-constants"></a>Constants
@@ -54,21 +58,30 @@ type Meta struct {
 	HasTime     bool
 	Pressure    float64
 	HasPressure bool
+	Repeat      bool
+
+	PressTime    uint32
+	HasPressTime bool
+	PressedAt    time.Time
 }
 ```
 
-Meta is what the device said of the input under way: its event time in ms, on a clock of the platform's, and a pen's pressure.
+Meta is what the device said of the input under way: its event time in ms, on a clock of the platform's, a pen's pressure, and whether a key is a held key's repeat. With a dragstart, Press is when the drag's press (a touch's touch-down) was: on the platform's clock in PressTime where it timed it, and on the pacer's in PressedAt, zero for now. A precise drag's MS count from it.
 
 ## <a id="Pacer"></a>type Pacer
 
 ```go
 type Pacer struct {
 	// Frame is how long a frame of the display shows: a surface sends at
-	// most one round a frame while another is in flight. 0 is DefaultFrame.
+	// most one round a frame while another is out. 0 is DefaultFrame.
 	Frame time.Duration
+	// Window, when above 0, is the most rounds a surface keeps out, as a
+	// test host keeps it at one (SPEC §16).
+	Window int
 
 	// OnFlush, when set, is told of each flush: the events that went, how
-	// many events they stand for, and how long the oldest was held.
+	// many events they stand for, and how long the oldest was held. The
+	// stream's surface is "".
 	OnFlush func(surface string, events, merged int, hold time.Duration)
 	// OnWindow, when set, is told when a surface's window changes, with
 	// the latency and the program's pace it was set from.
@@ -77,7 +90,7 @@ type Pacer struct {
 }
 ```
 
-Pacer paces the events of the surfaces placed with P=1. Its zero value is ready to use. It is not safe for concurrent use.
+Pacer paces the events of the surfaces placed with pace=1, and of the terminal's stream after an a=edit with pace=1. Its zero value is ready to use. It is not safe for concurrent use.
 
 ### <a id="Pacer.Any"></a>func (*Pacer) Any
 
@@ -85,7 +98,7 @@ Pacer paces the events of the surfaces placed with P=1. Its zero value is ready 
 func (p *Pacer) Any() bool
 ```
 
-Any reports whether there is anything to pace: a paced surface, or released events still to go.
+Any reports whether there is anything to pace: a paced surface or stream, or released events still to go.
 
 ### <a id="Pacer.Command"></a>func (*Pacer) Command
 
@@ -93,7 +106,15 @@ Any reports whether there is anything to pace: a paced surface, or released even
 func (p *Pacer) Command(now time.Time, m hotty.Message)
 ```
 
-Command takes a command from the program at now. It answers the surface it names, which releases what that surface held to the next Pace; a placement turns pacing on or off (P).
+Command takes a command from the program at now. An a=doc that creates a surface starts its count, and an a=del forgets it; a placement's pace, and an a=edit's for the stream, turn pacing on or off. Its ack answers the rounds it covers, of the surface it names or of the stream, which releases what is held to the next Pace when the window has room.
+
+### <a id="Pacer.Flush"></a>func (*Pacer) Flush
+
+```go
+func (p *Pacer) Flush(now time.Time) []hotty.Event
+```
+
+Flush releases what every paced surface and the stream hold, at now, for what the host writes to the program's input that is no event: a key's bytes, a paste, a mouse report, which must not overtake them.
 
 ### <a id="Pacer.Next"></a>func (*Pacer) Next
 
@@ -117,7 +138,7 @@ Pace takes the events the host made, at now, and returns them paced: what a pace
 func (p *Pacer) Paced(s string) bool
 ```
 
-Paced reports whether surface s is paced.
+Paced reports whether surface s is paced; "" is the terminal's stream.
 
 ### <a id="Pacer.Pass"></a>func (*Pacer) Pass
 
@@ -126,6 +147,14 @@ func (p *Pacer) Pass(events []hotty.Event)
 ```
 
 Pass takes events already paced, to go out first at the next Pace.
+
+### <a id="Pacer.Sent"></a>func (*Pacer) Sent
+
+```go
+func (p *Pacer) Sent(s string) int
+```
+
+Sent is how many events the pacer has sent surface s, "" for the stream: what the program's ack counts.
 
 ## <a id="Window"></a>type Window
 
@@ -136,21 +165,19 @@ type Window struct {
 }
 ```
 
-Window is the rounds a surface has in flight, and how many it may have.
+Window is the rounds a surface has out, and how many it may have (HOST.md §6).
 
-The window is the answer latency lately over the program's pace, or a frame if that is longer: a far link holds that many rounds, and more would only queue in the program. The pace is measured from rounds out together: an answer more than a frame later than the usual shortest latency waited in the program, so the gap since the answer before is its pace (the median of the latest). While no answer waited lately, the program keeps up, and the window is the latency over a frame (two at least, so a round that waits shows), or one if the latency is under a frame. It grows by one on an answer to a round that went while the window was full, and only then, and shrinks at once.
-
-Answers are counted in order, one a round, but a program may read several rounds at once and answer them once. So what goes within the gate of the last round is part of it, and a round out longer than any answer could take counts as answered. An answer then paired with a later round looks quick, so the latency is the shortest but the quickest few.
+Each round ends at a count of the surface's events, and an answer's ack answers every round it covers: the count pairs them exactly, however the program reads and writes. A round's latency is from when it went to the answer that covers it. The window is that latency lately over the program's pace, or a frame if that is longer: a far link holds that many rounds, and more would only queue in the program. The pace is measured from rounds out together: the gap between two answers while rounds waited for the second is how fast the program reads them (the median of the latest). With no pace measured lately, the window is the latency over a frame (two at least, so a round that waits shows), or one if the latency is under a frame. It grows by one on an answer to a round that went while the window was full, and only then, and shrinks at once. A round out stays out until an answer covers it.
 
 Its zero value is ready to use.
 
 ### <a id="Window.Answer"></a>func (*Window) Answer
 
 ```go
-func (w *Window) Answer(now time.Time, frame time.Duration) (int, bool)
+func (w *Window) Answer(now time.Time, frame time.Duration, ack, sent int) (int, bool)
 ```
 
-Answer records an answer at now. It returns the window, and whether it changed.
+Answer records an answer at now with its ack: it answers every round out that ack covers, and one past sent, the surface's count, covers them all. An ack no greater than the last answers nothing. It returns the window, and whether it changed.
 
 ### <a id="Window.Room"></a>func (*Window) Room
 
@@ -158,15 +185,15 @@ Answer records an answer at now. It returns the window, and whether it changed.
 func (w *Window) Room(now time.Time, frame time.Duration) bool
 ```
 
-Room reports whether a round may go at now: fewer than the window are in flight, and while one is, the gate passed since the last went.
+Room reports whether a round may go at now: fewer than the window are out, and while one is, the gate passed since the last went.
 
 ### <a id="Window.Send"></a>func (*Window) Send
 
 ```go
-func (w *Window) Send(now time.Time, frame time.Duration)
+func (w *Window) Send(now time.Time, frame time.Duration, limit, end int)
 ```
 
-Send records a round that went at now, unless it is part of the last.
+Send records that events went at now, the surface's count at end after them: a round, or part of the last one when it went within the gate.
 
 ### <a id="Window.W"></a>func (*Window) W
 
@@ -174,4 +201,4 @@ Send records a round that went at now, unless it is part of the last.
 func (w *Window) W() int
 ```
 
-W is the rounds that may be in flight, at least 1.
+W is the rounds that may be out, at least 1.

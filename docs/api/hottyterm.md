@@ -61,7 +61,9 @@ A command that exits hands the terminal to whatever runs next, usually a shell, 
   - [`func (t *Term) Pointer() string`](#Term.Pointer)
   - [`func (t *Term) Print(name, html string, p hotty.Placement) (string, error)`](#Term.Print)
   - [`func (t *Term) Raw() (restore func(), err error)`](#Term.Raw)
+  - [`func (t *Term) Ready() error`](#Term.Ready)
   - [`func (t *Term) Request(ctx context.Context, build func(hotty.ReplyOption) string) (hotty.Reply, error)`](#Term.Request)
+  - [`func (t *Term) Reset(surface string)`](#Term.Reset)
   - [`func (t *Term) Resized(s Size)`](#Term.Resized)
   - [`func (t *Term) Send(cmds ...string) error`](#Term.Send)
   - [`func (t *Term) Size() Size`](#Term.Size)
@@ -319,6 +321,14 @@ func (t *Term) Raw() (restore func(), err error)
 
 Raw puts a native terminal into raw mode: no echo, no line editing, keys as they are typed. Calls that wait for the terminal do this for themselves; a program that reads keys calls it once and restores on exit. In raw mode "\\n" does not return the carriage: write "\\r\\n". For a Term made with New it does nothing.
 
+### <a id="Term.Ready"></a>func (*Term) Ready
+
+```go
+func (t *Term) Ready() error
+```
+
+Ready answers what the program has read and not yet answered: a Ready for each surface placed with Pace whose events Events handed out since the last command to it, and for the terminal's stream after an Edit with Pace (SPEC §9.10). A program that sends nothing after what it read calls it, or the host holds what it paces. It sends nothing when nothing is owed.
+
 ### <a id="Term.Request"></a>func (*Term) Request
 
 ```go
@@ -334,6 +344,14 @@ r, err := t.Request(ctx, func(o hotty.ReplyOption) string {
 // r.Rows: the rows the host chose
 ```
 
+### <a id="Term.Reset"></a>func (*Term) Reset
+
+```go
+func (t *Term) Reset(surface string)
+```
+
+Reset starts surface's count of events again, for a document sent again after the host lost it (an ENOENT for a placement): the host counts it from 0, as a new surface.
+
 ### <a id="Term.Resized"></a>func (*Term) Resized
 
 ```go
@@ -348,7 +366,7 @@ Resized tells the Term its terminal is now s; Sizes delivers it. It never blocks
 func (t *Term) Send(cmds ...string) error
 ```
 
-Send writes commands to the terminal in one write, so nothing the program prints lands between them.
+Send writes commands to the terminal in one write, so nothing the program prints lands between them. Each command carries the ack of the events Events has handed out (hotty.Acks.Stamp), so that it answers a paced surface, or the terminal's stream (SPEC §9.10).
 
 ### <a id="Term.Size"></a>func (*Term) Size
 

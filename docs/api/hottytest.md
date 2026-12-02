@@ -22,7 +22,7 @@ h.Click("tool-card", "retry")                 // what the user does
 h.Key("Tab")                                  // keys, as SPEC §10.2 has a host take them
 ```
 
-The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.10 and 0.9 (HOST.md §5): a 0.9 session hears no pointer event and no kind, finger or cut, and reads no gesture or wheel in data-on. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenu, AuxClick, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
+The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session is paced not at all, and hears no move, no step on a click, no point of a drag and no times on a command. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenu, AuxClick, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
 
 A placement made on the alternate screen goes with it, and so does its surface (SPEC §5.4). A full reset (RIS) deletes every surface.
 
@@ -69,6 +69,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) DragMove(id string, c, r int, keys ...string) error`](#Host.DragMove)
   - [`func (h *Host) DragMoveStep(id string, c, r, x, y int, keys ...string) error`](#Host.DragMoveStep)
   - [`func (h *Host) DragOver(id string, c, r, tx, ty int, keys ...string) error`](#Host.DragOver)
+  - [`func (h *Host) DragPath(points []hotty.Point, pressure []float64) error`](#Host.DragPath)
   - [`func (h *Host) DragStart(surface, id string, c, r int, keys ...string) error`](#Host.DragStart)
   - [`func (h *Host) DragStartButton(surface, id string, button, c, r int, keys ...string) error`](#Host.DragStartButton)
   - [`func (h *Host) DragStartButtonStep(surface, id string, button, c, r, x, y int, keys ...string) error`](#Host.DragStartButtonStep)
@@ -89,6 +90,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Menu() *hotty.MenuTree`](#Host.Menu)
   - [`func (h *Host) Opened() []string`](#Host.Opened)
   - [`func (h *Host) Output() string`](#Host.Output)
+  - [`func (h *Host) Paced(surface string) bool`](#Host.Paced)
   - [`func (h *Host) Pick(name string) bool`](#Host.Pick)
   - [`func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string) error`](#Host.PointerDown)
   - [`func (h *Host) PointerMove(surface, id string, c, r int, pastSlop bool, keys ...string) error`](#Host.PointerMove)
@@ -408,6 +410,14 @@ func (h *Host) DragOver(id string, c, r, tx, ty int, keys ...string) error
 
 DragOver is DragMove with the pointer at step tx, ty of t, for a t with drop in its data-on and data-steps (SPEC §9.1): a row with "0 1" is split in halves, a folder with "0 2" into before, into and after. The host lays nothing out, so the test says where in t the pointer is; a step past t's count is clamped to it, and one along an axis t does not count is ignored. It also reports drag when that step changes.
 
+### <a id="Host.DragPath"></a>func (*Host) DragPath
+
+```go
+func (h *Host) DragPath(points []hotty.Point, pressure []float64) error
+```
+
+DragPath gives the next drag or dragend of the mouse's or the pen's drag in progress its points (SPEC §9.1): every move since the event before, oldest first, with a pen's pressure at each, nil for none. This host measures no moves, so the test says them. Only an element with path in its data-on, and steps, hears them, in a 0.11 session; a paced surface merges them as a host does (SPEC §9.10).
+
 ### <a id="Host.DragStart"></a>func (*Host) DragStart
 
 ```go
@@ -586,6 +596,14 @@ func (h *Host) Output() string
 ```
 
 Output is every byte the program wrote.
+
+### <a id="Host.Paced"></a>func (*Host) Paced
+
+```go
+func (h *Host) Paced(surface string) bool
+```
+
+Paced reports whether a surface is paced (pace=1); "" is the terminal's stream (an Edit with Pace). Its held events wait for the program's answer, as SPEC §9.10 has a host keep one round out.
 
 ### <a id="Host.Pick"></a>func (*Host) Pick
 
