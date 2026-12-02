@@ -15,11 +15,11 @@
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
 // features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session
-// is paced not at all, and hears no move, no step on a click, no point of
-// a drag and no times on a command. It lays nothing
-// out and draws no pixels: a placement with auto rows gets an estimate
+// is paced not at all, and hears no move, no step on a click, a press, an
+// auxclick or a contextmenu, no point of a drag and no times on a command.
+// It lays nothing out and draws no pixels: a placement with auto rows gets an estimate
 // (AutoRows), nothing in it scrolls, and a test says where in an element a
-// pointer is (ContextMenu, AuxClick, DragStartStep). A document change
+// pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change
 // that invalidates the focused element keeps the surface keyboard on the
 // body, committing a user edit if the control is still in the document.
 //
@@ -1252,6 +1252,17 @@ func (h *Host) element(s *Surface, id string) (*html.Node, error) {
 // On a detached surface the click does what is local and reports nothing:
 // ErrDetached.
 func (h *Host) Click(surface, id string, keys ...string) error {
+	return h.clickStep(surface, id, nil, keys)
+}
+
+// ClickStep is Click with the pointer at step x, y of the element it
+// names: the click, and the press before it, carry it where that element
+// is the one they name (SPEC §9, Steps).
+func (h *Host) ClickStep(surface, id string, x, y int, keys ...string) error {
+	return h.clickStep(surface, id, &[2]int{x, y}, keys)
+}
+
+func (h *Host) clickStep(surface, id string, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.pointerHeld() {
@@ -1272,7 +1283,7 @@ func (h *Host) Click(surface, id string, keys ...string) error {
 	if h.alt1(keys) {
 		return nil
 	}
-	return h.click(s, el, h.pointerKind(), 1, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 1, modBits(keys), step)
 }
 
 // DoubleClick clicks an element twice, as a double click does: Click,
@@ -1298,10 +1309,10 @@ func (h *Host) DoubleClick(surface, id string, keys ...string) error {
 	if h.alt1(keys) {
 		return nil
 	}
-	if err := h.click(s, el, h.pointerKind(), 1, modBits(keys)); err != nil {
+	if err := h.click(s, el, h.pointerKind(), 1, modBits(keys), nil); err != nil {
 		return err
 	}
-	return h.click(s, el, h.pointerKind(), 2, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 2, modBits(keys), nil)
 }
 
 // ClickLink clicks the first link in a surface whose href is href, as
@@ -1331,7 +1342,7 @@ func (h *Host) ClickLink(surface, href string, keys ...string) error {
 	if h.alt1(keys) {
 		return nil
 	}
-	return h.click(s, el, h.pointerKind(), 1, modBits(keys))
+	return h.click(s, el, h.pointerKind(), 1, modBits(keys), nil)
 }
 
 // modBits are the modifier keys held, as the bits of a detail's mods
@@ -1372,9 +1383,10 @@ func (h *Host) alt1(keys []string) bool {
 
 // click is a click on el: by a pointer of kind, which presses first, or
 // by the keyboard (Key, kind ""), which does not. count is its place in
-// its run of clicks, which its detail carries from 2 on (SPEC §9), and mods
-// the modifier keys held, as bits.
-func (h *Host) click(s *Surface, el *html.Node, kind string, count, mods int) error {
+// its run of clicks, which its detail carries from 2 on (SPEC §9), mods
+// the modifier keys held, as bits, and step the pointer's in el, nil for
+// none.
+func (h *Host) click(s *Surface, el *html.Node, kind string, count, mods int, step *[2]int) error {
 	if a := closest(el, func(n *html.Node) bool { return n.DataAtom == atom.A }); a != nil {
 		if _, ok := attr(a, "href"); ok && hyperlink(a) {
 			if u := s.resolve(a); u != "" {
@@ -1387,10 +1399,10 @@ func (h *Host) click(s *Surface, el *html.Node, kind string, count, mods int) er
 		return ErrDetached
 	}
 	if kind != "" && s.press {
-		h.pressAt(s, el, mods, kind)
+		h.pressAt(s, el, mods, kind, step)
 	}
 	h.pointerFocus(s, el)
-	return h.reportClick(s, closest(el, reportsClick), count, mods, kind)
+	return h.reportClick(s, closest(el, reportsClick), count, mods, kind, el, step)
 }
 
 func (h *Host) pointerFocus(s *Surface, el *html.Node) {
@@ -1404,8 +1416,9 @@ func (h *Host) pointerFocus(s *Surface, el *html.Node) {
 }
 
 // reportClick reports a click on rep: by a pointer of kind, or by the
-// keyboard, kind "", whose click carries none (SPEC §9).
-func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind string) error {
+// keyboard, kind "", whose click carries none (SPEC §9); with the pointer's
+// step where it was measured in rep (in, step: stepOf).
+func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind string, in *html.Node, step *[2]int) error {
 	if !h.hears(hotty.FeatureCount) {
 		count = 1
 	}
@@ -1428,6 +1441,7 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind str
 			if count > 1 {
 				detail["count"] = count
 			}
+			withStep(detail, h.stepOf(rep, in, step))
 			id, _ := attr(rep, "id")
 			h.event(s, hotty.EventClick, id, detail)
 			return nil
@@ -1450,6 +1464,7 @@ func (h *Host) reportClick(s *Surface, rep *html.Node, count, mods int, kind str
 	if count > 1 {
 		detail["count"] = count
 	}
+	withStep(detail, h.stepOf(rep, in, step))
 	if len(detail) == 0 {
 		h.event(s, hotty.EventClick, rid, nil)
 	} else {
@@ -1564,7 +1579,7 @@ func (h *Host) dragStart(surface, id string, button, c, r, x, y int, keys []stri
 	}
 	if button == hotty.ButtonPrimary {
 		if s.press {
-			h.pressAt(s, el, modBits(keys), kind)
+			h.pressAt(s, el, modBits(keys), kind, &[2]int{x, y})
 		}
 		h.drag = h.startDrag(s, closest(el, listens("drag")), button, c, r, x, y, modBits(keys), kind, nil)
 		h.pointerFocus(s, el)
@@ -1710,7 +1725,7 @@ func (h *Host) finishDrag(d *drag, id string, c, r, x, y, tx, ty, count int, key
 	h.dropDrag(d)
 	h.event(d.s, hotty.EventDragEnd, t, d.detail(c, r, keys))
 	if d.button == hotty.ButtonPrimary && own == d.id && reportsClick(d.start) {
-		_ = h.reportClick(d.s, d.start, count, modBits(keys), d.kind)
+		_ = h.reportClick(d.s, d.start, count, modBits(keys), d.kind, d.start, &[2]int{d.x, d.y})
 	}
 	return nil
 }
@@ -1950,6 +1965,16 @@ func (h *Host) Opened() []string {
 // reported only on a placement made with Placement.Press, as the id of the
 // nearest element with one.
 func (h *Host) Press(surface, id string, keys ...string) error {
+	return h.pressStep(surface, id, nil, keys)
+}
+
+// PressStep is Press with the pointer at step x, y of the element it names
+// (SPEC §9, Steps).
+func (h *Host) PressStep(surface, id string, x, y int, keys ...string) error {
+	return h.pressStep(surface, id, &[2]int{x, y}, keys)
+}
+
+func (h *Host) pressStep(surface, id string, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.pointerHeld() {
@@ -1975,14 +2000,16 @@ func (h *Host) Press(surface, id string, keys ...string) error {
 	if !s.press {
 		return ErrNoPress
 	}
-	h.pressAt(s, el, modBits(keys), h.pointerKind())
+	h.pressAt(s, el, modBits(keys), h.pointerKind(), step)
 	return nil
 }
 
-// pressAt reports a press on el by a pointer of kind.
-func (h *Host) pressAt(s *Surface, el *html.Node, mods int, kind string) {
+// pressAt reports a press on el by a pointer of kind, at step in el, nil
+// for none.
+func (h *Host) pressAt(s *Surface, el *html.Node, mods int, kind string, step *[2]int) {
 	t := ""
-	if n := closest(el, func(n *html.Node) bool { _, ok := attr(n, "id"); return ok }); n != nil {
+	n := closest(el, func(n *html.Node) bool { _, ok := attr(n, "id"); return ok })
+	if n != nil {
 		t, _ = attr(n, "id")
 	}
 	// The detail is the element's cells, which this host cannot know, the
@@ -1995,6 +2022,7 @@ func (h *Host) pressAt(s *Surface, el *html.Node, mods int, kind string) {
 	if k := kind; k != "" {
 		detail["pointer"] = k
 	}
+	withStep(detail, h.stepOf(n, el, step))
 	if len(detail) == 0 {
 		h.event(s, hotty.EventPress, t, nil)
 		return

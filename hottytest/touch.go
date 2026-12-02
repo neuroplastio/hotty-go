@@ -97,7 +97,7 @@ func (h *Host) touchDragStart(surface, id string, c, r, x, y int, keys []string)
 	}
 	mods := modBits(keys)
 	if s.press {
-		h.pressAt(s, el, mods, hotty.PointerTouch)
+		h.pressAt(s, el, mods, hotty.PointerTouch, &[2]int{x, y})
 	}
 	d := h.startDrag(s, closest(el, listens("drag")), hotty.ButtonPrimary, c, r, x, y, mods, hotty.PointerTouch, &finger)
 	h.pointerFocus(s, el)

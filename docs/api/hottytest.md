@@ -22,7 +22,7 @@ h.Click("tool-card", "retry")                 // what the user does
 h.Key("Tab")                                  // keys, as SPEC §10.2 has a host take them
 ```
 
-The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session is paced not at all, and hears no move, no step on a click, no point of a drag and no times on a command. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenu, AuxClick, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
+The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session is paced not at all, and hears no move, no step on a click, a press, an auxclick or a contextmenu, no point of a drag and no times on a command. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
 
 A placement made on the alternate screen goes with it, and so does its surface (SPEC §5.4). A full reset (RIS) deletes every surface.
 
@@ -49,6 +49,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func New(tb testing.TB, opts ...Option) *Host`](#New)
   - [`func (h *Host) AttachTerminal()`](#Host.AttachTerminal)
   - [`func (h *Host) AuxClick(surface, id string, button, c, r int, keys ...string) error`](#Host.AuxClick)
+  - [`func (h *Host) AuxClickStep(surface, id string, button, c, r, x, y int, keys ...string) error`](#Host.AuxClickStep)
   - [`func (h *Host) BecomeHost()`](#Host.BecomeHost)
   - [`func (h *Host) Blur(surface string) error`](#Host.Blur)
   - [`func (h *Host) Buffered() int`](#Host.Buffered)
@@ -57,9 +58,11 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Choose(surface, id, value string) error`](#Host.Choose)
   - [`func (h *Host) Click(surface, id string, keys ...string) error`](#Host.Click)
   - [`func (h *Host) ClickLink(surface, href string, keys ...string) error`](#Host.ClickLink)
+  - [`func (h *Host) ClickStep(surface, id string, x, y int, keys ...string) error`](#Host.ClickStep)
   - [`func (h *Host) Close() error`](#Host.Close)
   - [`func (h *Host) Commands() []hotty.Message`](#Host.Commands)
   - [`func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error`](#Host.ContextMenu)
+  - [`func (h *Host) ContextMenuStep(surface, id string, c, r, x, y int, keys ...string) error`](#Host.ContextMenuStep)
   - [`func (h *Host) Cursor() (col, row int, shown bool)`](#Host.Cursor)
   - [`func (h *Host) DetachTerminal()`](#Host.DetachTerminal)
   - [`func (h *Host) DoubleClick(surface, id string, keys ...string) error`](#Host.DoubleClick)
@@ -93,10 +96,13 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Paced(surface string) bool`](#Host.Paced)
   - [`func (h *Host) Pick(name string) bool`](#Host.Pick)
   - [`func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string) error`](#Host.PointerDown)
+  - [`func (h *Host) PointerDownStep(surface, id string, button, c, r, x, y int, keys ...string) error`](#Host.PointerDownStep)
   - [`func (h *Host) PointerMove(surface, id string, c, r int, pastSlop bool, keys ...string) error`](#Host.PointerMove)
   - [`func (h *Host) PointerUp(surface, id string, button, c, r int, keys ...string) error`](#Host.PointerUp)
+  - [`func (h *Host) PointerUpStep(surface, id string, button, c, r, x, y int, keys ...string) error`](#Host.PointerUpStep)
   - [`func (h *Host) Prefix() string`](#Host.Prefix)
   - [`func (h *Host) Press(surface, id string, keys ...string) error`](#Host.Press)
+  - [`func (h *Host) PressStep(surface, id string, x, y int, keys ...string) error`](#Host.PressStep)
   - [`func (h *Host) Read(p []byte) (int, error)`](#Host.Read)
   - [`func (h *Host) Replies() []hotty.Message`](#Host.Replies)
   - [`func (h *Host) Resource(id string) (mime string, data []byte, ok bool)`](#Host.Resource)
@@ -246,6 +252,14 @@ func (h *Host) AuxClick(surface, id string, button, c, r int, keys ...string) er
 
 AuxClick plays another button's press and release at the same location. Use PointerDown and PointerUp when the location or modifiers change.
 
+### <a id="Host.AuxClickStep"></a>func (*Host) AuxClickStep
+
+```go
+func (h *Host) AuxClickStep(surface, id string, button, c, r, x, y int, keys ...string) error
+```
+
+AuxClickStep is AuxClick with the pointer at step x, y of the element it names (SPEC §9, Steps).
+
 ### <a id="Host.BecomeHost"></a>func (*Host) BecomeHost
 
 ```go
@@ -314,6 +328,14 @@ func (h *Host) ClickLink(surface, href string, keys ...string) error
 
 ClickLink clicks the first link in a surface whose href is href, as written in the document: for links with no id, such as a manual page's references. It is Click on that link.
 
+### <a id="Host.ClickStep"></a>func (*Host) ClickStep
+
+```go
+func (h *Host) ClickStep(surface, id string, x, y int, keys ...string) error
+```
+
+ClickStep is Click with the pointer at step x, y of the element it names: the click, and the press before it, carry it where that element is the one they name (SPEC §9, Steps).
+
 ### <a id="Host.Close"></a>func (*Host) Close
 
 ```go
@@ -337,6 +359,14 @@ func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error
 ```
 
 ContextMenu plays a secondary-button menu gesture at cell c, r, by the pointer the test uses (UsePointer): a mouse's secondary button, a pen's barrel, a touch's long press. Key plays the menu-key gesture.
+
+### <a id="Host.ContextMenuStep"></a>func (*Host) ContextMenuStep
+
+```go
+func (h *Host) ContextMenuStep(surface, id string, c, r, x, y int, keys ...string) error
+```
+
+ContextMenuStep is ContextMenu with the pointer at step x, y of the element it names (SPEC §9, Steps).
 
 ### <a id="Host.Cursor"></a>func (*Host) Cursor
 
@@ -621,6 +651,14 @@ func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string)
 
 PointerDown presses a button on the named element at a surface cell. An empty id points to the body. PointerUp releases the same button, possibly over another element or with different modifiers.
 
+### <a id="Host.PointerDownStep"></a>func (*Host) PointerDownStep
+
+```go
+func (h *Host) PointerDownStep(surface, id string, button, c, r, x, y int, keys ...string) error
+```
+
+PointerDownStep is PointerDown with the pointer at step x, y of the element it names: a press there carries it (SPEC §9, Steps).
+
 ### <a id="Host.PointerMove"></a>func (*Host) PointerMove
 
 ```go
@@ -637,6 +675,14 @@ func (h *Host) PointerUp(surface, id string, button, c, r int, keys ...string) e
 
 PointerUp releases a button at the supplied location. Use an empty surface if the release is over the terminal.
 
+### <a id="Host.PointerUpStep"></a>func (*Host) PointerUpStep
+
+```go
+func (h *Host) PointerUpStep(surface, id string, button, c, r, x, y int, keys ...string) error
+```
+
+PointerUpStep is PointerUp with the pointer at step x, y of the element it names: a click or an auxclick there carries it (SPEC §9, Steps).
+
 ### <a id="Host.Prefix"></a>func (*Host) Prefix
 
 ```go
@@ -652,6 +698,14 @@ func (h *Host) Press(surface, id string, keys ...string) error
 ```
 
 Press presses the element with an id, or empty space ("") (SPEC §9): reported only on a placement made with Placement.Press, as the id of the nearest element with one.
+
+### <a id="Host.PressStep"></a>func (*Host) PressStep
+
+```go
+func (h *Host) PressStep(surface, id string, x, y int, keys ...string) error
+```
+
+PressStep is Press with the pointer at step x, y of the element it names (SPEC §9, Steps).
 
 ### <a id="Host.Read"></a>func (*Host) Read
 

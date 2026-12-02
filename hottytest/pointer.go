@@ -68,12 +68,23 @@ func (h *Host) cancelPointer(s *Surface, report bool) {
 // An empty id points to the body. PointerUp releases the same button,
 // possibly over another element or with different modifiers.
 func (h *Host) PointerDown(surface, id string, button, c, r int, keys ...string) error {
+	return h.pointerDownStep(surface, id, button, c, r, nil, keys)
+}
+
+// PointerDownStep is PointerDown with the pointer at step x, y of the
+// element it names: a press there carries it (SPEC §9, Steps).
+func (h *Host) PointerDownStep(surface, id string, button, c, r, x, y int, keys ...string) error {
+	return h.pointerDownStep(surface, id, button, c, r, &[2]int{x, y}, keys)
+}
+
+func (h *Host) pointerDownStep(surface, id string, button, c, r int, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at, err := h.pointerTarget(surface, id, c, r)
 	if err != nil {
 		return err
 	}
+	at.step = step
 	h.pointerDown(at, button, keys)
 	return nil
 }
@@ -109,7 +120,7 @@ func (h *Host) pointerDown(at pointerLocation, button int, keys []string) {
 			return
 		}
 		if s.press {
-			h.pressAt(s, el, p.mods, kind)
+			h.pressAt(s, el, p.mods, kind, at.step)
 		}
 		p.click = closest(el, reportsClick)
 		h.drag = h.startDrag(s, closest(el, listens("drag")), button, at.Col, at.Row, 0, 0, p.mods, kind, nil)
@@ -184,12 +195,23 @@ func (at pointerLocation) dragSteps(d *drag) (x, y, tx, ty int) {
 // PointerUp releases a button at the supplied location. Use an empty
 // surface if the release is over the terminal.
 func (h *Host) PointerUp(surface, id string, button, c, r int, keys ...string) error {
+	return h.pointerUpStep(surface, id, button, c, r, nil, keys)
+}
+
+// PointerUpStep is PointerUp with the pointer at step x, y of the element
+// it names: a click or an auxclick there carries it (SPEC §9, Steps).
+func (h *Host) PointerUpStep(surface, id string, button, c, r, x, y int, keys ...string) error {
+	return h.pointerUpStep(surface, id, button, c, r, &[2]int{x, y}, keys)
+}
+
+func (h *Host) pointerUpStep(surface, id string, button, c, r int, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at, err := h.pointerTarget(surface, id, c, r)
 	if err != nil && !errors.Is(err, ErrDetached) && !errors.Is(err, ErrNotPlaced) && !errors.Is(err, ErrNoSurface) {
 		return err
 	}
+	at.step = step
 	h.pointerUp(at, button, 1, keys)
 	return nil
 }
@@ -217,7 +239,7 @@ func (h *Host) pointerUp(at pointerLocation, button, count int, keys []string) {
 					h.opened = append(h.opened, u)
 				}
 			} else {
-				_ = h.reportClick(at.surface, p.click, count, modBits(keys), p.kind)
+				_ = h.reportClick(at.surface, p.click, count, modBits(keys), p.kind, at.element, at.step)
 			}
 		}
 		p.button = -1
@@ -272,12 +294,23 @@ func (h *Host) pointerTarget(surface, id string, c, r int) (pointerLocation, err
 // pointer the test uses (UsePointer): a mouse's secondary button, a pen's
 // barrel, a touch's long press. Key plays the menu-key gesture.
 func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error {
+	return h.contextMenuStep(surface, id, c, r, nil, keys)
+}
+
+// ContextMenuStep is ContextMenu with the pointer at step x, y of the
+// element it names (SPEC §9, Steps).
+func (h *Host) ContextMenuStep(surface, id string, c, r, x, y int, keys ...string) error {
+	return h.contextMenuStep(surface, id, c, r, &[2]int{x, y}, keys)
+}
+
+func (h *Host) contextMenuStep(surface, id string, c, r int, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at, err := h.pointerTarget(surface, id, c, r)
 	if err != nil {
 		return err
 	}
+	at.step = step
 	h.pointed(h.pointerKind())
 	if at.surface != nil && !h.pointerHeld() && !h.alt1(keys) && modBits(keys)&hotty.ModShift == 0 {
 		h.contextMenuAt(at, modBits(keys), h.pointerKind())
@@ -292,18 +325,29 @@ func (h *Host) contextMenuAt(at pointerLocation, mods int, kind string) {
 	}
 	id, _ := attr(n, "id")
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: at.surface.name, Target: id, Kind: hotty.EventContextMenu,
-		At: &at.Cell, Mods: mods, Pointer: kind}))
+		At: &at.Cell, Mods: mods, Pointer: kind, Step: h.stepOf(n, at.element, at.step)}))
 }
 
 // AuxClick plays another button's press and release at the same location.
 // Use PointerDown and PointerUp when the location or modifiers change.
 func (h *Host) AuxClick(surface, id string, button, c, r int, keys ...string) error {
+	return h.auxClickStep(surface, id, button, c, r, nil, keys)
+}
+
+// AuxClickStep is AuxClick with the pointer at step x, y of the element it
+// names (SPEC §9, Steps).
+func (h *Host) AuxClickStep(surface, id string, button, c, r, x, y int, keys ...string) error {
+	return h.auxClickStep(surface, id, button, c, r, &[2]int{x, y}, keys)
+}
+
+func (h *Host) auxClickStep(surface, id string, button, c, r int, step *[2]int, keys []string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	at, err := h.pointerTarget(surface, id, c, r)
 	if err != nil {
 		return err
 	}
+	at.step = step
 	h.pointed(h.pointerKind())
 	if at.surface == nil || h.pointerHeld() || h.alt1(keys) || modBits(keys)&hotty.ModShift != 0 {
 		return nil
@@ -318,13 +362,41 @@ func (h *Host) auxClickAt(at pointerLocation, n *html.Node, button, mods int) {
 	id, _ := attr(n, "id")
 	value, hasValue := attr(n, "value")
 	ev := hotty.Event{Surface: at.surface.name, Target: id, Kind: hotty.EventAuxClick, Button: button,
-		At: &at.Cell, Mods: mods, Value: value, HasValue: hasValue}
+		At: &at.Cell, Mods: mods, Value: value, HasValue: hasValue, Step: h.stepOf(n, at.element, at.step)}
 	if n.DataAtom == atom.A {
 		if href, ok := attr(n, "href"); ok {
 			ev.Link = &hotty.Link{Href: href, URL: at.surface.resolve(n)}
 		}
 	}
 	h.send(hotty.EncodeEvent(ev))
+}
+
+// stepOf is the pointer's step in t, the element an event's t names, for a
+// click, a press, an auxclick or a contextmenu (SPEC §9, Steps): where the
+// step was measured in t itself (in), t has data-steps, and the session
+// speaks 0.11; nil for none.
+func (h *Host) stepOf(t, in *html.Node, step *[2]int) *hotty.Step {
+	if t == nil || t != in || step == nil || !h.paces() {
+		return nil
+	}
+	x, y, hasX, hasY := placeSteps(steps(t), step[0], step[1])
+	if !hasX && !hasY {
+		return nil
+	}
+	return &hotty.Step{X: x, Y: y, HasX: hasX, HasY: hasY}
+}
+
+// withStep is detail with a step's x and y.
+func withStep(detail map[string]any, st *hotty.Step) {
+	if st == nil {
+		return
+	}
+	if st.HasX {
+		detail["x"] = st.X
+	}
+	if st.HasY {
+		detail["y"] = st.Y
+	}
 }
 
 func takesRightButton(n *html.Node) bool {

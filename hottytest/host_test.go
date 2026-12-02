@@ -1204,6 +1204,38 @@ func TestDragSteps(t *testing.T) {
 	expect(t, sent(h), `ev dragstart t=track {"c":0,"pointer":"mouse","r":0,"x":12}`, `ev dragend t= {"c":0,"cut":true,"r":0,"x":12}`)
 }
 
+// Steps on a click, a press, an auxclick and a contextmenu (SPEC §9,
+// Steps): the pointer's step in the element t names, where the test
+// measured it there and it has data-steps; none in a 0.10 session.
+func TestPointerSteps(t *testing.T) {
+	h := New(t)
+	doc := `<i id=cv data-on="click contextmenu aux" data-steps="8 4">c</i><i id=row data-on=click data-steps=5><b>in</b></i><i id=plain data-on=click>p</i>`
+	send(h, hotty.Doc("s", doc), hotty.Place("s", hotty.Placement{Cols: 10, Rows: 4, Press: hotty.On}))
+	sent(h)
+	_ = h.ClickStep("s", "cv", 3, 9)
+	_ = h.ContextMenuStep("s", "cv", 1, 2, 2, 1)
+	_ = h.AuxClickStep("s", "cv", hotty.ButtonMiddle, 1, 2, 6, 0)
+	_ = h.PressStep("s", "row", 2, 0)
+	_ = h.ClickStep("s", "plain", 1, 1)
+	_ = h.PointerDownStep("s", "cv", hotty.ButtonPrimary, 0, 0, 1, 1)
+	_ = h.PointerUpStep("s", "cv", hotty.ButtonPrimary, 0, 0, 4, 3)
+	expect(t, sent(h),
+		`ev press t=cv {"pointer":"mouse","x":3,"y":4}`,
+		`ev click t=cv {"pointer":"mouse","x":3,"y":4}`,
+		`ev contextmenu t=cv {"c":1,"pointer":"mouse","r":2,"x":2,"y":1}`,
+		`ev auxclick t=cv {"button":1,"c":1,"r":2,"x":6,"y":0}`,
+		`ev press t=row {"pointer":"mouse","x":2}`,
+		`ev press t=plain {"pointer":"mouse"}`,
+		`ev click t=plain {"pointer":"mouse"}`,
+		`ev press t=cv {"pointer":"mouse","x":1,"y":1}`,
+		`ev click t=cv {"pointer":"mouse","x":4,"y":3}`)
+
+	query(h, "0.10")
+	sent(h)
+	_ = h.ClickStep("s", "cv", 3, 1)
+	expect(t, sent(h), `ev pointer t= {"pointer":"mouse"}`, `ev press t=cv {"pointer":"mouse"}`, `ev click t=cv {"pointer":"mouse"}`)
+}
+
 // Drop (SPEC §9.1): a host takes an element
 // with drop in its data-on as a drag's t, never drags it, and reports
 // where in a t with data-steps the pointer is, as the test gives it. A drag

@@ -152,7 +152,7 @@ func (h *Host) useKey(s *Surface, key string) bool {
 		if mods&myelinkey.Shift != 0 {
 			bits = hotty.ModShift
 		}
-		_ = h.click(s, el, "", 1, bits)
+		_ = h.click(s, el, "", 1, bits, nil)
 		return true
 	}
 	return false
