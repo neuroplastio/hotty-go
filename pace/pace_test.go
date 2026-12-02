@@ -409,3 +409,53 @@ func TestMergeKeepsWhatItCannotRead(t *testing.T) {
 		t.Fatal(h.Hover)
 	}
 }
+
+func TestNextIsWhenHeldEventsMayGo(t *testing.T) {
+	var p Pacer
+	if _, ok := p.Next(t0); ok {
+		t.Fatal("nothing paced, yet a time")
+	}
+	placed(t, &p, "s", hotty.On)
+	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
+	p.Pace(t0.Add(ms(1)), []hotty.Event{drag("s", "a", 2)}, nil, Meta{})
+	// One round out and no latency yet: only an answer makes room.
+	if _, ok := p.Next(t0.Add(ms(1))); ok {
+		t.Fatal("a time before any answer")
+	}
+	now := t0.Add(ms(10))
+	p.Command(now, decode(t, hotty.Ready("s")))
+	if at, ok := p.Next(now); !ok || !at.Equal(now) {
+		t.Fatal("released, yet not now:", at, ok)
+	}
+	if out := p.Pace(now, nil, nil, Meta{}); len(out) != 1 {
+		t.Fatal(kinds(out))
+	}
+	p.Pace(now.Add(ms(1)), []hotty.Event{drag("s", "a", 3)}, nil, Meta{})
+	at, ok := p.Next(now.Add(ms(1)))
+	if !ok || !at.After(now.Add(ms(1))) {
+		t.Fatal("held, yet no later time:", at, ok)
+	}
+	if out := p.Pace(at.Add(-time.Nanosecond), nil, nil, Meta{}); len(out) != 0 {
+		t.Fatal("went before Next:", kinds(out))
+	}
+	if out := p.Pace(at, nil, nil, Meta{}); len(out) != 1 || out[0].Drag.Col != 3 {
+		t.Fatal("not at Next:", kinds(out))
+	}
+}
+
+// A command from a key names no surface: what a paced surface holds goes
+// before it.
+func TestAnEventOfNoPacedSurfaceGoesAfterWhatIsHeld(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "x", hotty.On)
+	if out := p.Pace(t0, []hotty.Event{drag("x", "c", 1)}, nil, Meta{}); kinds(out) != "drag:c " {
+		t.Fatal(kinds(out))
+	}
+	if out := p.Pace(t0, []hotty.Event{drag("x", "c", 2)}, nil, Meta{}); len(out) != 0 {
+		t.Fatal(kinds(out))
+	}
+	out := p.Pace(t0, []hotty.Event{{Kind: hotty.EventCommand, Command: &hotty.Command{Name: "undo"}}}, nil, Meta{})
+	if kinds(out) != "drag:c command: " {
+		t.Fatal(kinds(out))
+	}
+}

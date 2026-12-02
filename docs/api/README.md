@@ -17,4 +17,5 @@ A page for each package of `neuroplast.io/hotty-go`, written from the code by `i
 | [`hottytest`](hottytest.md) | Package hottytest is a hotty host that runs inside a test. |
 | [`hottyvt`](hottyvt.md) | Package hottyvt shows a terminal's screen on a hotty surface: what a program would write to a terminal goes in, and HTML comes out, first as an element of a document and then as deltas for the rows that changed. |
 | [`hottyvt/asciicast`](hottyvt-asciicast.md) | Package asciicast reads terminal recordings in asciinema's asciicast format, versions 2 and 3: a header with the terminal's size, then what the recorded program wrote, each piece at the time it wrote it, with markers a recording may carry between them. |
+| [`pace`](pace.md) | Package pace paces a surface's frequent events by the program's answers, as a host does for a surface placed with P=1. |
 | [`series`](series.md) | Package series reads numbers from a stream of text, as plotting tools such as youplot and asciigraph do: lines of numbers separated by spaces, tabs or commas, a column a series, and a first line with no numbers naming them. |

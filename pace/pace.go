@@ -3,8 +3,8 @@
 // goes out, the next drag, wheel, gesture, hover, caret, view, fit and
 // input are held, and merged, until the program sends the surface anything
 // (a=ready when nothing changed). One answer releases all of them. Every
-// other event sends what is held first, then itself, so a merged event
-// never jumps one.
+// other event, of any surface or none, sends what is held first, then
+// itself, so a merged event never jumps one.
 //
 // Drags merge per element and finger: coalesced, the last step; precise
 // (path beside drag in the element's data-on), every step since the last
@@ -17,7 +17,10 @@
 // most one round a frame. Locally, or for a program slower than its link,
 // that is one.
 //
-// The time is always passed in: nothing here reads the clock.
+// The time is always passed in: nothing here reads the clock. A caller
+// calls Pace with the host's events as they come; with none right after each
+// Command, which may release what was held; and with none at Next, when held
+// events may go without an answer.
 package pace
 
 import (
@@ -130,6 +133,27 @@ func (p *Pacer) Paced(s string) bool {
 // released events still to go.
 func (p *Pacer) Any() bool { return len(p.surfaces) > 0 || len(p.released) > 0 }
 
+// Next is when the earliest surface holding events may send them without an
+// answer, for a timer to call Pace(at, nil, …) at; false when none waits on
+// time. Events already released go at the next Pace, so Next is now.
+func (p *Pacer) Next(now time.Time) (time.Time, bool) {
+	if len(p.released) > 0 {
+		return now, true
+	}
+	frame := p.frame()
+	var at time.Time
+	ok := false
+	for _, s := range p.surfaces {
+		if len(s.held) == 0 {
+			continue
+		}
+		if t, has := s.win.next(now, frame); has && (!ok || t.Before(at)) {
+			at, ok = t, true
+		}
+	}
+	return at, ok
+}
+
 // Pass takes events already paced, to go out first at the next Pace.
 func (p *Pacer) Pass(events []hotty.Event) { p.released = append(p.released, events...) }
 
@@ -200,6 +224,17 @@ func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, 
 	for _, e := range events {
 		s := p.surfaces[e.Surface]
 		if s == nil {
+			// An event of no paced surface (a command from a key, one on
+			// another surface) goes after what every paced surface holds, so
+			// that order is kept across them too.
+			if !isHeld(e.Kind) {
+				for _, name := range names {
+					if h := p.surfaces[name]; len(h.held) > 0 {
+						out = p.flush(now, name, h, out)
+						h.win.Send(now, frame)
+					}
+				}
+			}
 			out = append(out, e)
 			continue
 		}
@@ -443,6 +478,29 @@ func (w *Window) gate(frame time.Duration) time.Duration {
 		return frame
 	}
 	return max(min(frame, w.base()), frame/4)
+}
+
+// next is the earliest Room may be true without an answer: now with nothing
+// out; the gate after the last round with room in the window; else once the
+// oldest round expires, and the gate after the last. False when only an
+// answer can make room.
+func (w *Window) next(now time.Time, frame time.Duration) (time.Time, bool) {
+	if len(w.sent) == 0 {
+		return now, true
+	}
+	gated := w.sent[len(w.sent)-1].at.Add(w.gate(frame))
+	if len(w.sent) < w.W() {
+		return gated, true
+	}
+	limit, ok := w.expired(frame)
+	if !ok {
+		return time.Time{}, false
+	}
+	at := w.sent[0].at.Add(limit + time.Nanosecond)
+	if gated.After(at) {
+		at = gated
+	}
+	return at, true
 }
 
 // Send records a round that went at now, unless it is part of the last.
