@@ -64,13 +64,20 @@ func isHeld(e hotty.Event, repeat bool) bool {
 
 // Meta is what the device said of the input under way: its event time in
 // ms, on a clock of the platform's, a pen's pressure, and whether a key is
-// a held key's repeat.
+// a held key's repeat. With a dragstart, Press is when the drag's press
+// (a touch's touch-down) was: on the platform's clock in PressTime where
+// it timed it, and on the pacer's in PressedAt, zero for now. A precise
+// drag's MS count from it.
 type Meta struct {
 	Time        uint32
 	HasTime     bool
 	Pressure    float64
 	HasPressure bool
 	Repeat      bool
+
+	PressTime    uint32
+	HasPressTime bool
+	PressedAt    time.Time
 }
 
 // start is when a drag started: on the pacer's clock, and on the device's.
@@ -117,7 +124,8 @@ type Pacer struct {
 	// starts are when each drag started, by surface, element and finger:
 	// a precise step's MS counts from it.
 	starts map[dragKey]start
-	// released is what answers released, to go out first at the next Pace.
+	// released is what answers released, to go out first at the next Pace,
+	// counted.
 	released []hotty.Event
 }
 
@@ -130,6 +138,9 @@ type paced struct {
 	hasSince bool
 	// precise are the drags that are precise, by element and finger.
 	precise map[fingerKey]bool
+	// hovered is the t of the last hover sent, which a merged hover that
+	// ends where it began does not repeat.
+	hovered string
 }
 
 type heldEvent struct {
@@ -181,9 +192,12 @@ func (p *Pacer) Next(now time.Time) (time.Time, bool) {
 	return at, ok
 }
 
-// Pass takes events already paced, to go out first at the next Pace. They
-// are counted as they go.
-func (p *Pacer) Pass(events []hotty.Event) { p.released = append(p.released, events...) }
+// Pass takes events already paced, to go out first at the next Pace.
+func (p *Pacer) Pass(events []hotty.Event) {
+	for _, e := range events {
+		p.released = p.emit(p.released, e)
+	}
+}
 
 // Command takes a command from the program at now. An a=doc that creates a
 // surface starts its count, and an a=del forgets it; a placement's pace,
@@ -194,7 +208,11 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 	act := hotty.Get(m.Control, "a")
 	surface, named := hotty.Lookup(m.Control, "s")
 	switch {
-	case act == "q" || act == "":
+	case act == "":
+		return
+	case act == "q":
+		// The stream counts from each reply to a query.
+		p.restart("")
 		return
 	case act == "del" && named:
 		delete(p.counts, surface)
@@ -214,7 +232,7 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 		return
 	case act == "doc" && named:
 		if _, ok := p.counts[surface]; !ok {
-			p.count(surface, 0)
+			p.restart(surface)
 		}
 	case act == "place" && named, act == "edit" && !named:
 		v, ok := hotty.Lookup(m.Control, "pace")
@@ -256,9 +274,18 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 // what the host writes to the program's input that is no event: a key's
 // bytes, a paste, a mouse report, which must not overtake them.
 func (p *Pacer) Flush(now time.Time) []hotty.Event {
-	out := p.emitAll(p.released)
+	out := p.released
 	p.released = nil
 	return p.flushEvery(now, out)
+}
+
+// restart starts surface's count again at 0, with its last ack 0 and no
+// round out: a surface created, or the stream at a query's reply.
+func (p *Pacer) restart(surface string) {
+	p.count(surface, 0)
+	if s := p.surfaces[surface]; s != nil {
+		s.win.acked, s.win.sent = 0, nil
+	}
 }
 
 func (p *Pacer) count(surface string, n int) {
@@ -274,21 +301,13 @@ func (p *Pacer) emit(out []hotty.Event, e hotty.Event) []hotty.Event {
 	return append(out, e)
 }
 
-func (p *Pacer) emitAll(es []hotty.Event) []hotty.Event {
-	var out []hotty.Event
-	for _, e := range es {
-		out = p.emit(out, e)
-	}
-	return out
-}
-
 // Pace takes the events the host made, at now, and returns them paced:
 // what a paced surface holds stays here until the program answers, or the
 // window has room at a later Pace. precise reports whether an element of
 // a surface asks for precise drags; nil is never. meta is what the device
 // said of the input the events come from.
 func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, target string) bool, meta Meta) []hotty.Event {
-	out := p.emitAll(p.released)
+	out := p.released
 	p.released = nil
 	if len(p.surfaces) == 0 {
 		for _, e := range events {
@@ -326,7 +345,14 @@ func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, 
 			if p.starts == nil {
 				p.starts = map[dragKey]start{}
 			}
-			p.starts[dk] = start{at: now, device: meta.Time, hasDevice: meta.HasTime}
+			st := start{at: now, device: meta.Time, hasDevice: meta.HasTime}
+			if !meta.PressedAt.IsZero() {
+				st.at = meta.PressedAt
+			}
+			if meta.HasPressTime {
+				st.device, st.hasDevice = meta.PressTime, true
+			}
+			p.starts[dk] = st
 			if precise != nil && precise(e.Surface, e.Target) {
 				s.precise[fk] = true
 			}
@@ -349,6 +375,9 @@ func (p *Pacer) Pace(now time.Time, events []hotty.Event, precise func(surface, 
 			continue
 		}
 		out = p.emit(out, e)
+		if e.Kind == hotty.EventHover {
+			s.hovered = e.Target
+		}
 		s.win.Send(now, frame, p.Window, p.counts[e.Surface])
 	}
 	return out
@@ -382,6 +411,9 @@ func (p *Pacer) hold(now time.Time, s *paced, e hotty.Event, finger int) {
 func mergeable(h, next hotty.Event) bool {
 	if h.Kind == hotty.EventInput && next.Kind == hotty.EventCaret {
 		return h.Target == next.Target
+	}
+	if h.Kind == hotty.EventHover && next.Kind == hotty.EventHover {
+		return true // a hover says a state, whatever its element
 	}
 	if h.Kind != next.Kind || h.Target != next.Target || h.Mods != next.Mods {
 		return false
@@ -426,14 +458,22 @@ func (p *Pacer) flushAll(now time.Time, surface string, s *paced, out []hotty.Ev
 		hold = since(now, s.since)
 	}
 	s.hasSince = false
-	merged := 0
+	merged, before := 0, len(out)
 	for _, h := range s.held {
 		merged += h.merged
+		if h.event.Kind == hotty.EventHover {
+			// Merged back to where the program last heard the pointer is
+			// no news.
+			if h.merged > 1 && h.event.Target == s.hovered {
+				continue
+			}
+			s.hovered = h.event.Target
+		}
 		out = p.emit(out, h.event)
 	}
 	n := len(s.held)
 	s.held = nil
-	if round {
+	if round && len(out) > before {
 		s.win.Send(now, p.frame(), p.Window, p.counts[surface])
 	}
 	if p.OnFlush != nil {
@@ -442,11 +482,12 @@ func (p *Pacer) flushAll(now time.Time, surface string, s *paced, out []hotty.Ev
 	return out
 }
 
-// addPoint puts a precise drag's step into e: Points with its X and Y and
-// the milliseconds since the drag started, by the device's times where
-// both have one, and Pressure with a pen's pressure.
+// addPoint puts a precise drag's step into e: Points with its X and Y, 0
+// on an axis without steps, and the milliseconds since the drag's press,
+// by the device's times where both have one, and Pressure with a pen's
+// pressure.
 func addPoint(e *hotty.Event, st start, hasStart bool, now time.Time, meta Meta) {
-	if e.Drag == nil || !e.Drag.HasX || !e.Drag.HasY {
+	if e.Drag == nil || !e.Drag.HasX && !e.Drag.HasY {
 		return
 	}
 	var t int64
@@ -635,6 +676,9 @@ func (w *Window) next(now time.Time, frame time.Duration, limit int) (time.Time,
 // Send records that events went at now, the surface's count at end after
 // them: a round, or part of the last one when it went within the gate.
 func (w *Window) Send(now time.Time, frame time.Duration, limit, end int) {
+	if end <= w.acked {
+		return // answered already: an ack past what was sent
+	}
 	if n := len(w.sent); n > 0 && since(now, w.sent[n-1].at) < w.gate(frame) {
 		w.sent[n-1].end = end
 		return
@@ -648,11 +692,11 @@ func (w *Window) Send(now time.Time, frame time.Duration, limit, end int) {
 // all. An ack no greater than the last answers nothing. It returns the
 // window, and whether it changed.
 func (w *Window) Answer(now time.Time, frame time.Duration, ack, sent int) (int, bool) {
+	ack = min(ack, sent) // past what was sent is all of it, and kept as that
 	if ack <= w.acked {
 		return w.w, false
 	}
 	w.acked = ack
-	ack = min(ack, sent) // past what was sent is all of it
 	n := 0
 	for n < len(w.sent) && w.sent[n].end <= ack {
 		n++

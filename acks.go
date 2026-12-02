@@ -30,10 +30,11 @@ type ackCount struct {
 }
 
 // SetVersion says which version the session speaks (SPEC §4): before 0.11
-// nothing is paced, so Stamp stamps nothing and Ready sends nothing.
+// nothing is paced, so Stamp stamps nothing and Ready sends nothing. ""
+// is this package's Version.
 func (a *Acks) SetVersion(v string) {
 	a.mu.Lock()
-	a.old = versionBefore(v, "0.11")
+	a.old = v != "" && versionBefore(v, "0.11")
 	a.mu.Unlock()
 }
 
@@ -100,15 +101,19 @@ func (a *Acks) ResetStream() {
 }
 
 // Stamp is cmds with ack on each command, in its control, on a chunked
-// command's first chunk: a command that names a surface gets that
-// surface's count, one with none, but the query, the stream's. An ack
-// already there stays. On the way it notes what the commands do to the
-// counts: a Doc starts a surface a Del forgot from 0, a placement's pace
-// and an Edit's say what is paced. Bytes that are not hotty commands pass
-// as they are.
+// command's first chunk, after every other key and before o and m: a
+// command that names a surface gets that surface's count, one with none,
+// but the query, the stream's. An ack already there stays. On the way it
+// notes what the commands do to the counts: a Del, a DelAll and a full
+// reset (RIS) forget surfaces, which their next Doc starts from 0; a
+// placement's pace and an Edit's say what is paced. Bytes that are not
+// hotty commands pass as they are.
 func (a *Acks) Stamp(cmds string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if strings.Contains(cmds, ris) {
+		a.forget("", false)
+	}
 	if a.old || !strings.Contains(cmds, prefix) {
 		return cmds
 	}
@@ -126,16 +131,30 @@ func (a *Acks) Stamp(cmds string) string {
 		rest = rest[i:]
 		end := controlEnd(rest)
 		ctl := rest[:end]
-		b.WriteString(ctl)
-		if add := a.note(ctl); add != "" {
-			if ctl != "" {
+		add := a.note(ctl)
+		if add == "" {
+			b.WriteString(ctl)
+		} else {
+			// Before o and m, which encode writes last.
+			at := len(ctl)
+			for _, k := range [...]string{":o=", ":m="} {
+				if i := strings.Index(ctl, k); i >= 0 && i < at {
+					at = i
+				}
+			}
+			b.WriteString(ctl[:at])
+			if at > 0 {
 				b.WriteByte(':')
 			}
 			b.WriteString(add)
+			b.WriteString(ctl[at:])
 		}
 		rest = rest[end:]
 	}
 }
+
+// ris is a full reset (RIS), which drops every surface (SPEC §5.4).
+const ris = "\x1bc"
 
 // controlEnd is where the control at the start of s ends: at the payload's
 // ';', or the sequence's end.

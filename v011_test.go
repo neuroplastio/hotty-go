@@ -87,9 +87,19 @@ func TestAcksStampWhatTheProgramRead(t *testing.T) {
 	}
 	read("s", 3)
 	read("", 2)
-	big := Doc("t", strings.Repeat("<p>x</p>", 2000)) // chunked
+	var noise strings.Builder
+	x := uint32(1)
+	for range 20000 {
+		x = x*1664525 + 1013904223
+		noise.WriteByte(byte('a' + x>>24%26))
+	}
+	html := "<p>" + noise.String() + "</p>"
+	big := Doc("t", html)
+	if !strings.Contains(big, ":m=1;") {
+		t.Fatal("not chunked")
+	}
 	got := a.Stamp("text" + Delta("s", nil) + Query(1) + Menu(nil) + big + SetText("s", "x", "y", Ack(1)))
-	want := "text" + Delta("s", nil, Ack(3)) + Query(1) + Menu(nil, Ack(2)) + stampFirst(big, "ack=0") + SetText("s", "x", "y", Ack(1))
+	want := "text" + Delta("s", nil, Ack(3)) + Query(1) + Menu(nil, Ack(2)) + Doc("t", html, Ack(0)) + SetText("s", "x", "y", Ack(1))
 	if got != want {
 		t.Errorf("stamp:\n%q\nwant\n%q", got, want)
 	}
@@ -125,6 +135,10 @@ func TestAcksStampWhatTheProgramRead(t *testing.T) {
 	if got := a.Stamp(Doc("t", "")); got != Doc("t", "", Ack(0)) {
 		t.Errorf("doc after del all: %q", got)
 	}
+	read("t", 1)
+	if got := a.Stamp("\x1bc" + Doc("t", "")); got != "\x1bc"+Doc("t", "", Ack(0)) {
+		t.Errorf("doc after a full reset: %q", got)
+	}
 	// A 0.10 session stamps nothing.
 	a.SetVersion("0.10")
 	if got := a.Stamp(Delta("s", nil)); got != Delta("s", nil) {
@@ -133,12 +147,6 @@ func TestAcksStampWhatTheProgramRead(t *testing.T) {
 	if a.Ready() != "" {
 		t.Error("0.10 ready")
 	}
-}
-
-// stampFirst is a chunked command with add in its first chunk's control.
-func stampFirst(cmd, add string) string {
-	j := strings.Index(cmd[len(prefix):], ";") + len(prefix)
-	return cmd[:j] + ":" + add + cmd[j:]
 }
 
 func TestAckOfAndWithAck(t *testing.T) {

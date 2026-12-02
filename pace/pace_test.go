@@ -575,3 +575,68 @@ func TestACaretMergesIntoItsInputAndFlushReleasesAll(t *testing.T) {
 		t.Fatal(p.Sent("s"))
 	}
 }
+
+func TestHoversMergeAcrossElements(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	hover := func(target string) hotty.Event {
+		return hotty.Event{Surface: "s", Kind: hotty.EventHover, Target: target, Hover: &hotty.Hover{}}
+	}
+	p.Pace(t0, []hotty.Event{hover("a")}, nil, Meta{})
+	p.Pace(t0.Add(ms(1)), []hotty.Event{hover("b"), hover("c")}, nil, Meta{})
+	p.Command(t0.Add(ms(10)), decode(t, hotty.Ready("s", hotty.Ack(p.Sent("s")))))
+	if out := p.Pace(t0.Add(ms(10)), nil, nil, Meta{}); kinds(out) != "hover:c " {
+		t.Fatal(kinds(out))
+	}
+	// Back where the program last heard it: nothing to say.
+	p.Pace(t0.Add(ms(11)), []hotty.Event{hover("d"), hover("c")}, nil, Meta{})
+	p.Command(t0.Add(ms(20)), decode(t, hotty.Ready("s", hotty.Ack(p.Sent("s")))))
+	if out := p.Pace(t0.Add(ms(20)), nil, nil, Meta{}); len(out) != 0 {
+		t.Fatal(kinds(out))
+	}
+	if p.Sent("s") != 2 {
+		t.Fatal(p.Sent("s"))
+	}
+}
+
+func TestCountsRestartWithNoRoundOut(t *testing.T) {
+	p := Pacer{Window: 1}
+	p.Command(t0, decode(t, hotty.Doc("s", "")))
+	placed(t, &p, "s", hotty.On)
+	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
+	// An over-ack is kept as the count sent: the next round is answered
+	// by the next count, not by one past the over-ack.
+	p.Command(t0.Add(ms(10)), decode(t, hotty.Ready("s", hotty.Ack(50))))
+	p.Pace(t0.Add(ms(30)), []hotty.Event{drag("s", "a", 2)}, nil, Meta{})
+	p.Pace(t0.Add(ms(31)), []hotty.Event{drag("s", "a", 3)}, nil, Meta{})
+	p.Command(t0.Add(ms(40)), decode(t, hotty.Ready("s", hotty.Ack(2))))
+	if out := p.Pace(t0.Add(ms(40)), nil, nil, Meta{}); len(out) != 1 {
+		t.Fatal(kinds(out))
+	}
+	// Deleted and created again, the surface counts from 0 with nothing out.
+	p.Command(t0.Add(ms(41)), decode(t, hotty.Del("s")))
+	p.Command(t0.Add(ms(41)), decode(t, hotty.Doc("s", "")))
+	placed(t, &p, "s", hotty.On)
+	if out := p.Pace(t0.Add(ms(42)), []hotty.Event{drag("s", "a", 4)}, nil, Meta{}); len(out) != 1 || p.Sent("s") != 1 {
+		t.Fatal(kinds(out), p.Sent("s"))
+	}
+	// The stream counts from each reply to a query.
+	p.Pace(t0, []hotty.Event{{Kind: hotty.EventCaps}}, nil, Meta{})
+	p.Command(t0, hotty.Message{Control: hotty.Control{{K: "a", V: "q"}, {K: "v", V: "0.11"}}})
+	if p.Sent("") != 0 {
+		t.Fatal(p.Sent(""))
+	}
+}
+
+func TestAPointCountsFromThePressAndAnAxisWithoutStepsIsZero(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	precise := func(string, string) bool { return true }
+	start := hotty.Event{Surface: "s", Kind: hotty.EventDragStart, Target: "a", Drag: &hotty.Drag{}}
+	p.Pace(t0, []hotty.Event{start}, precise, Meta{Time: 1010, HasTime: true, PressTime: 1000, HasPressTime: true})
+	d := hotty.Event{Surface: "s", Kind: hotty.EventDragEnd, Target: "a", Drag: &hotty.Drag{X: 7, HasX: true}}
+	out := p.Pace(t0.Add(ms(1)), []hotty.Event{d}, precise, Meta{Time: 1030, HasTime: true})
+	if got := out[0].Drag.Points; !slices.Equal(got, []hotty.Point{{X: 7, Y: 0, MS: 30}}) {
+		t.Fatal(got)
+	}
+}

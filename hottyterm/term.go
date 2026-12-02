@@ -125,6 +125,10 @@ type Term struct {
 	pointer  string // the kind of the last pointer event, "" before one
 	lateOpen bool   // a late answer may still come (Late)
 
+	// acks counts the events Events hands out and stamps what Send sends
+	// (SDK.md §4.9).
+	acks hotty.Acks
+
 	// The input: a goroutine reads In and routes each event to the first
 	// tap that takes it, else to queue, for Events.
 	started bool
@@ -193,11 +197,33 @@ func (t *Term) Size() Size {
 }
 
 // Send writes commands to the terminal in one write, so nothing the program
-// prints lands between them.
+// prints lands between them. Each command carries the ack of the events
+// Events has handed out (hotty.Acks.Stamp), so that it answers a paced
+// surface, or the terminal's stream (SPEC §9.10).
 func (t *Term) Send(cmds ...string) error {
-	_, err := io.WriteString(t.Out, strings.Join(cmds, ""))
+	_, err := io.WriteString(t.Out, t.acks.Stamp(strings.Join(cmds, "")))
 	return err
 }
+
+// Ready answers what the program has read and not yet answered: a Ready
+// for each surface placed with Pace whose events Events handed out since
+// the last command to it, and for the terminal's stream after an Edit with
+// Pace (SPEC §9.10). A program that sends nothing after what it read calls
+// it, or the host holds what it paces. It sends nothing when nothing is
+// owed.
+func (t *Term) Ready() error {
+	r := t.acks.Ready()
+	if r == "" {
+		return nil
+	}
+	_, err := io.WriteString(t.Out, r)
+	return err
+}
+
+// Reset starts surface's count of events again, for a document sent again
+// after the host lost it (an ENOENT for a placement): the host counts it
+// from 0, as a new surface.
+func (t *Term) Reset(surface string) { t.acks.Reset(surface) }
 
 // Raw puts a native terminal into raw mode: no echo, no line editing, keys
 // as they are typed. Calls that wait for the terminal do this for
@@ -350,6 +376,7 @@ func (t *Term) Detect(ctx context.Context) bool {
 	}
 	if t.known != nil {
 		t.detected, t.native, t.caps = true, t.known.Native, t.known.Caps
+		t.acks.SetVersion(t.known.Caps.V)
 		t.mu.Unlock()
 		return t.native
 	}
@@ -381,6 +408,8 @@ func (t *Term) Detect(ctx context.Context) bool {
 					// route holds t.mu.
 					if was == hotty.Text && d.State == hotty.Native {
 						t.native, t.caps, t.lateOpen = true, d.Caps, false
+						t.acks.SetVersion(d.Caps.V)
+						t.acks.ResetStream()
 					}
 					return false // the answer goes on to Events
 				}
@@ -416,6 +445,8 @@ func (t *Term) Detect(ctx context.Context) bool {
 			native := d.State == hotty.Native
 			late = t.Late && !native
 			t.detected, t.native, t.caps, t.lateOpen = true, native, d.Caps, late
+			t.acks.SetVersion(d.Caps.V)
+			t.acks.ResetStream()
 			mu.Unlock()
 			t.mu.Unlock()
 			if !late {
@@ -668,6 +699,9 @@ func (t *Term) Events(ctx context.Context) <-chan Event {
 				ev := t.queue[0]
 				t.queue = t.queue[1:]
 				t.mu.Unlock()
+				// Counted before it is handed out, so a command the program
+				// sends once it has it answers it.
+				t.read(ev)
 				select {
 				case out <- ev:
 				case <-ctx.Done():
@@ -691,6 +725,15 @@ func (t *Term) Events(ctx context.Context) <-chan Event {
 		}
 	}()
 	return out
+}
+
+// read counts a hotty event handed to the program as read (hotty.Acks).
+func (t *Term) read(ev Event) {
+	if m, ok := ev.(Message); ok {
+		if e, ok := hotty.EventOf(m.Message); ok {
+			t.acks.Read(e)
+		}
+	}
 }
 
 // listen starts reading the input if nothing has yet, and adds a tap; the
