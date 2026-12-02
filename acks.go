@@ -235,6 +235,21 @@ func (a *Acks) forget(surface string, one bool) {
 	clear(a.surfaces)
 }
 
+// Owed reports whether Ready would send anything.
+func (a *Acks) Owed() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.old {
+		return false
+	}
+	for _, c := range a.surfaces {
+		if c.paced && c.read > c.sent {
+			return true
+		}
+	}
+	return a.stream.paced && a.stream.read > a.stream.sent
+}
+
 // Ready is a Ready, stamped, for each paced surface whose count rose since
 // the last ack that went to it, and for the stream where it is paced and
 // its count rose: what a program that sends nothing after what it read

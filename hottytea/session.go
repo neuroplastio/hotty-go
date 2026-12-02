@@ -201,6 +201,16 @@ type Surface struct {
 	// surface: for a hint of the program's own, or to clear what it lit
 	// outside the surface (SPEC §9.4).
 	Hover bool
+	// Pace asks the host to pace the surface's frequent events by the
+	// program's answers (SPEC §9.10): while the program has not read the
+	// last of them, the host holds the next drags, moves, wheels, gestures
+	// and hovers, and merges them, so the program never reads a backlog.
+	// The Session answers for the program: each command it writes carries
+	// what the program has read, and after a read that sent the surface
+	// nothing it sends hotty.Ready. A drag merged this way says where the
+	// pointer is now; one of an element with path in its data-on keeps
+	// every point in Drag.Points (SPEC §9.1).
+	Pace bool
 	// Scroll asks the host to scroll the document itself along these axes
 	// (hotty.ScrollVertical, hotty.ScrollHorizontal; SPEC §5.3): the
 	// wheel, a touchpad, touch and the scrolling keys move it, and the
@@ -222,10 +232,11 @@ type placement struct {
 	z          int
 	press, fit bool
 	hover      bool
+	pace       bool
 }
 
-// flags are a surface's p, f and v as the host has them (SPEC §5.2).
-type flags struct{ press, fit, hover bool }
+// flags are a surface's p, f, v and pace as the host has them (SPEC §5.2).
+type flags struct{ press, fit, hover, pace bool }
 
 // changed is the Flag that takes a surface's p, f or v from was to now:
 // absent when it is as it was.
@@ -335,6 +346,10 @@ type Session struct {
 	// The commands Send queued, which Flush's command takes when it runs,
 	// on a goroutine of Bubble Tea's; queued counts the bytes since the
 	// last Flush.
+	// acks counts the events Update hands the program, and stamps what
+	// take writes (SDK.md §4.9).
+	acks hotty.Acks
+
 	outMu  sync.Mutex
 	out    []string
 	queued int
@@ -379,10 +394,12 @@ func (h *Session) detected(was time.Time) (tea.Msg, tea.Cmd) {
 		h.Mode = Text
 		if h.det.State == hotty.Native {
 			h.Mode, h.Caps = Native, h.det.Caps
+			h.answered()
 		}
 		msg = ReadyMsg{Mode: h.Mode, Caps: h.Caps}
 	} else if h.Mode == Text && h.det.State == hotty.Native && !h.closed {
 		h.Mode, h.Caps = Native, h.det.Caps
+		h.answered()
 		return ReadyMsg{Mode: h.Mode, Caps: h.Caps}, func() tea.Msg { return RelayoutMsg{} }
 	}
 	var cmd tea.Cmd
@@ -390,6 +407,13 @@ func (h *Session) detected(was time.Time) (tea.Msg, tea.Cmd) {
 		cmd = h.detectTick()
 	}
 	return msg, cmd
+}
+
+// answered starts the terminal stream's count at a reply to the query
+// (SPEC §9.10), in the session's version.
+func (h *Session) answered() {
+	h.acks.SetVersion(h.Caps.V)
+	h.acks.ResetStream()
 }
 
 // known answers Known as detection would have answered, once: the fence's
@@ -406,6 +430,7 @@ func (h *Session) known(answered bool) tea.Msg {
 	h.Mode = Text
 	if h.Known.Native {
 		h.Mode, h.Caps = Native, h.Known.Caps
+		h.answered()
 	}
 	return ReadyMsg{Mode: h.Mode, Caps: h.Caps}
 }
@@ -428,6 +453,7 @@ func (h *Session) Update(msg tea.Msg) (tea.Msg, tea.Cmd) {
 			return h.reply(r)
 		}
 		if ev, ok := hotty.EventOf(hm); ok {
+			h.acks.Read(ev) // read once handed to the program
 			if ev.Kind == hotty.EventCaps && ev.Changed != nil && h.Mode == Native {
 				h.Caps = hotty.Merge(h.Caps, *ev.Changed) // kept current (SPEC §4)
 			}
@@ -620,6 +646,10 @@ func (h *Session) Layout(want []Surface) {
 				h.markN, h.markDoc, h.markAt = markBase+h.marks, s.Name, time.Now()
 				opts = append(opts, hotty.N(h.markN))
 			}
+			if fresh {
+				// The host counts a surface it creates from 0 (SPEC §9.10).
+				h.acks.Reset(s.Name)
+			}
 			h.Send(hotty.Doc(s.Name, s.Doc(), opts...))
 			h.outMu.Lock()
 			h.unsent[s.Name] = true
@@ -635,11 +665,12 @@ func (h *Session) Layout(want []Surface) {
 			}
 		}
 		p := placement{at: at, cols: s.Rect.W, rows: s.Rect.H,
-			win: hotty.Window{X: at.X - s.Rect.X, Y: at.Y - s.Rect.Y, W: at.W, H: at.H}, z: s.Z, press: s.Press, fit: s.Fit, hover: s.Hover}
+			win: hotty.Window{X: at.X - s.Rect.X, Y: at.Y - s.Rect.Y, W: at.W, H: at.H}, z: s.Z, press: s.Press, fit: s.Fit, hover: s.Hover, pace: s.Pace}
 		if old, ok := h.placed[s.Name]; !ok || old != p {
-			have, now := h.flags[s.Name], flags{p.press, p.fit, p.hover}
+			have, now := h.flags[s.Name], flags{p.press, p.fit, p.hover, p.pace}
 			h.Send(hotty.PlaceAt(s.Name, at.X, at.Y, hotty.Placement{Cols: p.cols, Rows: p.rows, Window: p.win, Z: p.z,
-				Press: changed(have.press, now.press), Fit: changed(have.fit, now.fit), Hover: changed(have.hover, now.hover)}))
+				Press: changed(have.press, now.press), Fit: changed(have.fit, now.fit), Hover: changed(have.hover, now.hover),
+				Pace: changed(have.pace, now.pace)}))
 			h.Count.Places++
 			h.placed[s.Name] = p
 			h.flags[s.Name] = now
@@ -826,8 +857,11 @@ func (h *Session) Send(cmds ...string) {
 }
 
 // Flush returns the command that writes what is queued, as one tea.Raw, or
-// nil when nothing was queued since the last Flush: return it from
-// Update.
+// nil when nothing was queued since the last Flush and no paced surface
+// is owed an answer: return it from Update. What it writes answers what
+// the program has read (SPEC §9.10): each command carries the count, and
+// a paced surface, or the terminal's stream paced by an Edit, that is sent
+// nothing else gets hotty.Ready.
 //
 // Bubble Tea runs each command on a goroutine of its own, so two updates'
 // commands may run in either order. The command therefore takes the queue
@@ -838,7 +872,10 @@ func (h *Session) Flush() tea.Cmd {
 	h.outMu.Lock()
 	defer h.outMu.Unlock()
 	if h.queued == 0 {
-		return nil
+		if h.Mode != Native || h.closed || !h.acks.Owed() {
+			return nil
+		}
+		return h.take
 	}
 	h.Sent += h.queued
 	h.queued = 0
@@ -849,10 +886,12 @@ func (h *Session) Flush() tea.Cmd {
 func (h *Session) take() tea.Msg {
 	h.outMu.Lock()
 	defer h.outMu.Unlock()
-	if len(h.out) == 0 {
+	// What Update has read by the time this runs, a whole read's events
+	// handled, is what it answers.
+	s := h.acks.Stamp(strings.Join(h.out, "")) + h.acks.Ready()
+	if s == "" {
 		return nil
 	}
-	s := strings.Join(h.out, "")
 	h.out = h.out[:0]
 	clear(h.unsent)
 	h.watch.sent()

@@ -626,3 +626,40 @@ func TestPointerEventsAreKept(t *testing.T) {
 		}
 	}
 }
+
+// A paced surface is placed with pace=1; what Update hands the program is
+// counted, every command written carries the count, and a read that sent
+// the surface nothing is answered with Ready (SPEC §9.10).
+func TestAPacedSurfaceIsAnswered(t *testing.T) {
+	s := native11()
+	c := card("a", 0)
+	c.Pace = true
+	s.Layout([]Surface{c})
+	raw, ok := s.Flush()().(tea.RawMsg)
+	if want := hotty.Doc("a", "<p>a</p>", hotty.Scroll(0), hotty.Ack(0)) +
+		hotty.PlaceAt("a", 0, 0, hotty.Placement{Cols: 10, Rows: 2, Pace: hotty.On}, hotty.Ack(0)); !ok || raw.Msg != want {
+		t.Fatalf("layout:\n%q\nwant\n%q", raw.Msg, want)
+	}
+	drag := from(hotty.Control{{K: "a", V: "ev"}, {K: "s", V: "a"}, {K: "e", V: "drag"}, {K: "t", V: "c"}}, `{"c":1,"r":0}`)
+	for range 3 {
+		if msg, _ := s.Update(drag); msg == nil {
+			t.Fatal("the event did not reach the program")
+		}
+	}
+	cmd := s.Flush()
+	if cmd == nil {
+		t.Fatal("no answer owed")
+	}
+	if raw, ok := cmd().(tea.RawMsg); !ok || raw.Msg != hotty.Ready("a", hotty.Ack(3)) {
+		t.Fatalf("ready: %#v", raw)
+	}
+	if s.Flush() != nil {
+		t.Fatal("answered twice")
+	}
+	// A delta answers by itself.
+	s.Update(drag)
+	s.Send(hotty.SetText("a", "t", "x"))
+	if raw, ok := s.Flush()().(tea.RawMsg); !ok || raw.Msg != hotty.SetText("a", "t", "x", hotty.Ack(4)) {
+		t.Fatalf("delta: %#v", raw)
+	}
+}
