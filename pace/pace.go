@@ -571,16 +571,20 @@ func since(now, at time.Time) time.Duration {
 // Each round ends at a count of the surface's events, and an answer's ack
 // answers every round it covers: the count pairs them exactly, however the
 // program reads and writes. A round's latency is from when it went to the
-// answer that covers it. The window is that latency lately over the
-// program's pace, or a frame if that is longer: a far link holds that many
-// rounds, and more would only queue in the program. The pace is measured
-// from rounds out together: the gap between two answers while rounds
-// waited for the second is how fast the program reads them (the median of
-// the latest). With no pace measured lately, the window is the latency
-// over a frame (two at least, so a round that waits shows), or one if the
-// latency is under a frame. It grows by one on an answer to a round that
-// went while the window was full, and only then, and shrinks at once. A
-// round out stays out until an answer covers it.
+// answer that covers it, and the base is the shortest lately. An answer's
+// round waited at the program when its latency passes the base by more
+// than half a frame. The pace is measured from answers: one whose round
+// waited, after one whose round waited too, gives the gap between the two,
+// the program busy across both; one to a round that went while the window
+// was full and did not wait gives 0, the program keeping up. The pace is
+// the median of the latest, once there are a few. The window is the base
+// over the larger of the pace and a frame: a far link holds that many
+// rounds, and more would only queue in the program. On a link longer than
+// a frame it is two at least while the program keeps up, a round waiting
+// while it renders the last; where the base is under a frame it is one. It
+// grows by one on an answer to a round that went while the window was
+// full, and only then, and shrinks at once. A round out stays out until an
+// answer covers it.
 //
 // Its zero value is ready to use.
 type Window struct {
@@ -598,9 +602,11 @@ type Window struct {
 	gap    time.Duration
 	gapAt  time.Time
 	hasGap bool
-	// lastAt is when the last answer came.
+	// lastAt is when the last answer came, and waited whether its round
+	// waited at the program.
 	lastAt  time.Time
 	hasLast bool
+	waited  bool
 }
 
 type round struct {
@@ -713,14 +719,22 @@ func (w *Window) Answer(now time.Time, frame time.Duration, ack, sent int) (int,
 		w.latencies = push(w.latencies, since(now, r.at), latencyCount)
 		full = full || r.full
 	}
-	// An answer to a round that was out when the last answer came is to
-	// rounds out together: the time between the two is the program's pace,
-	// or the rate rounds went at, a frame or more, when it keeps up. The
-	// median of the latest needs a few, so one slow read, or a late answer
-	// on a jittery link, does not set the pace. A round that went after the
-	// last answer came says nothing of it.
-	if r := answered[0]; w.hasLast && r.at.Before(w.lastAt) {
-		w.paces = push(w.paces, max(since(now, w.lastAt), frame), paceCount)
+	// Between two answers whose rounds both waited, the program was busy:
+	// their gap is its pace. A round that went while the window was full
+	// and did not wait was read at once. Any other gap is the host's own
+	// spacing. The median of the latest needs a few, so one slow read, or a
+	// late answer on a jittery link, does not set the pace.
+	waited := since(now, answered[0].at) > w.base()+frame/2
+	sample, sampled := time.Duration(0), false
+	switch {
+	case w.hasLast && waited && w.waited:
+		sample, sampled = since(now, w.lastAt), true
+	case full && !waited:
+		sampled = true
+	}
+	w.waited = waited
+	if sampled {
+		w.paces = push(w.paces, sample, paceCount)
 		if len(w.paces) >= pacesTrusted {
 			sorted := slices.Clone(w.paces)
 			slices.Sort(sorted)
@@ -767,7 +781,7 @@ func (w *Window) base() time.Duration {
 func (w *Window) target(now time.Time, frame time.Duration) int {
 	base := w.base()
 	over := func(d time.Duration, least int) int {
-		v := math.Round(float64(base) / float64(d))
+		v := math.Round(float64(base) / float64(max(d, frame)))
 		switch {
 		case !(v >= float64(least)):
 			return least
@@ -776,14 +790,19 @@ func (w *Window) target(now time.Time, frame time.Duration) int {
 		}
 		return int(v)
 	}
-	// A program that keeps up has a round waiting while it renders the
-	// last, as it would unpaced: it never waits for the host.
-	if w.hasGap && since(now, w.gapAt) < gapStale && w.gap != 0 {
+	// On a link longer than a frame, a program that keeps up has a round
+	// waiting while it renders the last, as it would unpaced. Where the
+	// base is under a frame, one round out is answered within it.
+	far := base > frame
+	if w.hasGap && since(now, w.gapAt) < gapStale {
 		least := 1
-		if w.gap <= frame {
+		if far && w.gap <= frame {
 			least = 2
 		}
 		return over(w.gap, least)
 	}
-	return over(frame, 2)
+	if far {
+		return over(frame, 2)
+	}
+	return over(frame, 1)
 }

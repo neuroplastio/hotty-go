@@ -14,9 +14,11 @@ var t0 = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func ms(n uint64) time.Duration { return time.Duration(n) * time.Millisecond }
 
-// settle is the window after run, rounds sent whenever there is room, at
-// most one a frame, to a program oneway away that reads every round
-// arrived, handles them in service, and answers once.
+// settle is the window over the last 2 s of run (its median: a window
+// probes up and back), rounds sent whenever there is room, at most one a
+// frame, to a program oneway away that reads every round arrived, handles
+// them in service, and answers once; and the longest a round waited at the
+// program.
 func settle(oneway, service, run time.Duration) (int, time.Duration) {
 	return settleWith(oneway, run,
 		func(time.Duration) time.Duration { return service },
@@ -35,6 +37,7 @@ func settleWith(oneway, run time.Duration, service func(time.Duration) time.Dura
 	var arriving, answers []arrival
 	busyUntil := t0
 	var worst time.Duration
+	var windows []int
 	count := 0
 	for now := t0; now.Before(t0.Add(run)); now = now.Add(ms(1)) {
 		for len(answers) > 0 && !answers[0].at.After(now) {
@@ -64,8 +67,12 @@ func settleWith(oneway, run time.Duration, service func(time.Duration) time.Dura
 			w.Send(now, frame, 0, count)
 			arriving = append(arriving, arrival{now.Add(oneway), count})
 		}
+		if !now.Add(ms(2000)).Before(t0.Add(run)) {
+			windows = append(windows, w.W())
+		}
 	}
-	return w.W(), worst
+	slices.Sort(windows)
+	return windows[len(windows)/2], worst
 }
 
 func TestOneSlowReadDoesNotHoldAFarWindowShut(t *testing.T) {
@@ -95,19 +102,97 @@ func TestAJitteryFarLinkIsNotTheProgramsPace(t *testing.T) {
 	}
 }
 
-func TestANearProgramIsNotHeldAFrame(t *testing.T) {
-	// Answers in 4 ms: with one round out, the next goes once the round
-	// trip has passed, not a frame.
+// windowAt is the window after rounds sent one at a time, each answered
+// latency later before the next goes: a base and no pace.
+func windowAt(latency time.Duration) int {
 	var w Window
-	for k := range uint64(40) {
-		at := t0.Add(ms(4 * k))
-		w.Send(at, frame, 0, int(k)+1)
-		w.Answer(at.Add(ms(4)), frame, int(k)+1, int(k)+1)
+	for k := range 40 {
+		at := t0.Add(ms(100 * uint64(k)))
+		w.Send(at, frame, 0, k+1)
+		w.Answer(at.Add(latency), frame, k+1, k+1)
+	}
+	return w.W()
+}
+
+func TestTheWindowIsOneWhereTheBaseIsUnderAFrameAndTwoPastIt(t *testing.T) {
+	if w := windowAt(ms(4)); w != 1 {
+		t.Error(w)
+	}
+	if w := windowAt(ms(14)); w != 1 {
+		t.Error(w)
+	}
+	// The base over a frame rounds to one past a frame: two all the same.
+	if w := windowAt(ms(22)); w != 2 {
+		t.Error(w)
+	}
+}
+
+// late is up to max ms late each way back, the same lateness for the same
+// read.
+func late(max uint64) func(uint64) time.Duration {
+	return func(k uint64) time.Duration { return ms(k * 2_654_435_761 % (max + 1)) }
+}
+
+func TestALinkJitteringPastTwoFramesIsNotTheProgramsPace(t *testing.T) {
+	// Answers that come late together with the ones behind them are the
+	// link's, not the program's: the window still fills the link.
+	keepsUp := func(time.Duration) time.Duration { return ms(4) }
+	if w, _ := settleWith(ms(80), ms(8000), keepsUp, late(40)); w < 9 || w > 11 {
+		t.Error(w)
+	}
+	if w, _ := settleWith(ms(20), ms(8000), keepsUp, late(40)); w != 3 {
+		t.Error(w)
+	}
+}
+
+func TestAFarWindowGrowsBackOnceTheProgramKeepsUp(t *testing.T) {
+	// 50 ms a read for 2 s, then 3 ms: answers that no longer wait are the
+	// program keeping up, though they come as the host sent.
+	service := func(at time.Duration) time.Duration {
+		if at < ms(2000) {
+			return ms(50)
+		}
+		return ms(3)
+	}
+	if w, _ := settleWith(ms(80), ms(5000), service, late(0)); w < 9 || w > 11 {
+		t.Error(w)
+	}
+	if w, _ := settleWith(ms(80), ms(5000), service, late(20)); w < 9 || w > 11 {
+		t.Error(w)
+	}
+}
+
+func TestAFarWindowShrinksOnceTheProgramSlows(t *testing.T) {
+	service := func(at time.Duration) time.Duration {
+		if at < ms(2000) {
+			return ms(3)
+		}
+		return ms(50)
+	}
+	w, worst := settleWith(ms(80), ms(5000), service, late(0))
+	if w < 3 || w > 5 {
+		t.Error(w)
+	}
+	if worst >= ms(50*2+17) {
+		t.Error(worst)
+	}
+}
+
+func TestANearProgramGetsItsNextRoundAtItsAnswer(t *testing.T) {
+	var w Window
+	for k := range 40 {
+		at := t0.Add(ms(4 * uint64(k)))
+		w.Send(at, frame, 0, k+1)
+		w.Answer(at.Add(ms(4)), frame, k+1, k+1)
 	}
 	at := t0.Add(ms(200))
 	w.Send(at, frame, 0, 41)
-	if !w.Room(at.Add(ms(5)), frame) {
-		t.Fatal("no room")
+	if w.Room(at.Add(ms(1)), frame) {
+		t.Fatal("room with its one round out")
+	}
+	w.Answer(at.Add(ms(4)), frame, 41, 41)
+	if !w.Room(at.Add(ms(4)), frame) {
+		t.Fatal("no room at its answer")
 	}
 }
 
@@ -173,9 +258,13 @@ func TestSparseRoundsDoNotGrowTheWindow(t *testing.T) {
 	}
 }
 
-func TestANearProgramThatKeepsUpHasARoundWaiting(t *testing.T) {
-	if w, _ := settle(ms(1), ms(3), ms(3000)); w != 2 {
-		t.Fatal(w)
+func TestAProgramAnsweringWithinAFrameHasOneRoundOut(t *testing.T) {
+	// A base of about 5 ms, and of about 14 ms: both under a frame.
+	if w, _ := settle(ms(1), ms(3), ms(3000)); w != 1 {
+		t.Error(w)
+	}
+	if w, _ := settle(ms(5), ms(4), ms(3000)); w != 1 {
+		t.Error(w)
 	}
 }
 
@@ -206,7 +295,7 @@ func TestAFarSlowProgramGetsWhatTheLinkHoldsAtItsPace(t *testing.T) {
 	// A program that reads every round arrived takes a round more than the
 	// link holds into its next read: the wait is what counts.
 	w, worst := settle(ms(80), ms(50), ms(5000))
-	if w < 3 || w > 8 {
+	if w < 3 || w > 5 {
 		t.Fatal(w, worst)
 	}
 	if worst >= ms(50*2+17) {
@@ -397,7 +486,8 @@ func TestUnpacingReleasesWhatIsHeld(t *testing.T) {
 	if out := p.Pace(t0.Add(ms(3)), []hotty.Event{drag("s", "a", 3)}, nil, Meta{}); kinds(out) != "drag:a " || out[0].Drag.Col != 2 {
 		t.Fatal(kinds(out))
 	}
-	if !slices.Equal(windows, []int{2}) {
+	// Answered within a frame: one round out.
+	if !slices.Equal(windows, []int{1}) {
 		t.Fatal(windows)
 	}
 	placed(t, &p, "s", hotty.Off)
@@ -454,7 +544,8 @@ func TestNextIsWhenHeldEventsMayGo(t *testing.T) {
 	if _, ok := p.Next(t0.Add(ms(1))); ok {
 		t.Fatal("a time before any answer")
 	}
-	now := t0.Add(ms(10))
+	// Answered past a frame: two rounds out, a frame apart.
+	now := t0.Add(ms(30))
 	p.Command(now, decode(t, hotty.Ready("s", hotty.Ack(p.Sent("s")))))
 	if at, ok := p.Next(now); !ok || !at.Equal(now) {
 		t.Fatal("released, yet not now:", at, ok)
