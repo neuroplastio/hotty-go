@@ -218,7 +218,9 @@ func (p *Pacer) Command(now time.Time, m hotty.Message) {
 		delete(p.counts, surface)
 		delete(p.surfaces, surface)
 		return
-	case act == "del":
+	case act == "del" && !hotty.Has(m.Control, "id"):
+		// A Del with neither s nor id drops every surface; one of a
+		// resource drops none.
 		for s := range p.surfaces {
 			if s != "" {
 				delete(p.surfaces, s)

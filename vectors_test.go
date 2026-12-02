@@ -1,6 +1,7 @@
 package hotty
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -48,6 +49,7 @@ func sdkVectors(t *testing.T) (v struct {
 	Detect []detectVector `json:"detect"`
 	Keys   []keysVector   `json:"keys"`
 	Keymap []keymapVector `json:"keymap"`
+	Pace   []paceVector   `json:"pace"`
 }) {
 	t.Helper()
 	data, err := os.ReadFile(vectorsFile)
@@ -601,7 +603,23 @@ func eventView(e Event) map[string]any {
 		if d.HasTY {
 			drag["ty"] = d.TY
 		}
+		var pts []any
+		for _, p := range d.Points {
+			pts = append(pts, []any{p.X, p.Y, p.MS})
+		}
+		drag["points"] = pts
+		var pr []any
+		for _, f := range d.Pressure {
+			pr = append(pr, f)
+		}
+		drag["pressure"] = pr
 		view["drag"] = drag
+	}
+	if m := e.Move; m != nil {
+		view["move"] = map[string]any{"c": nilIf(m.Col, m.Out), "r": nilIf(m.Row, m.Out), "x": stepOf(m.X, m.HasX), "y": stepOf(m.Y, m.HasY), "out": m.Out}
+	}
+	if st := e.Step; st != nil {
+		view["step"] = map[string]any{"x": stepOf(st.X, st.HasX), "y": stepOf(st.Y, st.HasY)}
 	}
 	if h := e.Hover; h != nil {
 		view["hover"] = map[string]any{"c": h.Col, "r": h.Row, "out": h.Out}
@@ -635,7 +653,7 @@ func eventView(e Event) map[string]any {
 		view["sel"] = []int{e.Sel[0], e.Sel[1]}
 	}
 	if c := e.Command; c != nil {
-		view["command"] = map[string]any{"name": c.Name, "key": c.Key, "text": c.Text, "has_text": c.HasText}
+		view["command"] = map[string]any{"name": c.Name, "key": c.Key, "text": c.Text, "has_text": c.HasText, "times": c.Times}
 	}
 	if v := e.View; v != nil {
 		areas := map[string]any{}
@@ -1106,5 +1124,153 @@ func TestKeymapVectors(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// nilIf is n, or nil where none is.
+func nilIf(n int, none bool) any {
+	if none {
+		return nil
+	}
+	return n
+}
+
+type paceVector struct {
+	Name string `json:"name"`
+	V    string `json:"v"`
+	Ops  []struct {
+		Read        []string          `json:"read"`
+		Stamp       *string           `json:"stamp"`
+		Out         []json.RawMessage `json:"out"`
+		Reset       *string           `json:"reset"`
+		ResetStream bool              `json:"reset_stream"`
+	} `json:"ops"`
+}
+
+// TestPaceVectors runs one Acks per vector (SDK.md §4.9): what Stamp
+// returns is checked as a Build vector's output is, and each command's
+// keys in the order out lists them, m and o left out.
+func TestPaceVectors(t *testing.T) {
+	for _, v := range sdkVectors(t).Pace {
+		t.Run(v.Name, func(t *testing.T) {
+			var a Acks
+			a.SetVersion(v.V)
+			for i, op := range v.Ops {
+				switch {
+				case op.Read != nil:
+					var d Decoder
+					for _, seq := range op.Read {
+						m, r := d.Feed(seq)
+						e, ok := EventOf(m)
+						if r != Complete || !ok {
+							t.Fatalf("op %d: %q is no event", i, seq)
+						}
+						a.Read(e)
+					}
+				case op.Stamp != nil:
+					got := a.Stamp(*op.Stamp)
+					var want []segment
+					var orders [][]string
+					for _, raw := range op.Out {
+						var s segment
+						if err := json.Unmarshal(raw, &s); err != nil {
+							t.Fatal(err)
+						}
+						orders = append(orders, controlOrder(t, raw))
+						if s.Cmd != nil && s.Cmd.Control == nil {
+							s.Cmd.Control = map[string]string{}
+						}
+						if s.Cmd != nil && s.Cmd.PayloadB64 != "" {
+							b, err := base64.StdEncoding.DecodeString(s.Cmd.PayloadB64)
+							if err != nil {
+								t.Fatal(err)
+							}
+							s.Cmd.Payload, s.Cmd.PayloadB64 = string(b), ""
+						}
+						want = append(want, s)
+					}
+					segs := segments(t, got)
+					if !reflect.DeepEqual(segs, want) {
+						g, _ := json.Marshal(segs)
+						w, _ := json.Marshal(want)
+						t.Fatalf("op %d: stamp\ngot  %s\nwant %s", i, g, w)
+					}
+					for j, keys := range commandOrders(got) {
+						if j < len(orders) && orders[j] != nil && !slices.Equal(keys, orders[j]) {
+							t.Errorf("op %d: command %d's keys %v, want %v", i, j, keys, orders[j])
+						}
+					}
+				case op.Reset != nil:
+					a.Reset(*op.Reset)
+				case op.ResetStream:
+					a.ResetStream()
+				}
+			}
+		})
+	}
+}
+
+// controlOrder is the keys of an out segment's command's control, in the
+// order the file lists them; nil for raw bytes.
+func controlOrder(t *testing.T, raw json.RawMessage) []string {
+	t.Helper()
+	var seg struct {
+		Cmd *struct {
+			Control json.RawMessage `json:"control"`
+		} `json:"cmd"`
+	}
+	if err := json.Unmarshal(raw, &seg); err != nil || seg.Cmd == nil {
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(seg.Cmd.Control))
+	if _, err := dec.Token(); err != nil {
+		t.Fatal(err)
+	}
+	keys := []string{}
+	for dec.More() {
+		k, err := dec.Token()
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k.(string))
+		var skip any
+		if err := dec.Decode(&skip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return keys
+}
+
+// commandOrders is the keys of each command's control in out, in the order
+// they are written, m and o left out, with nil for each run of raw bytes,
+// as segments splits out. A command's first chunk is the one with its a.
+func commandOrders(out string) [][]string {
+	var orders [][]string
+	raw := func(s string) {
+		if s != "" && (len(orders) == 0 || orders[len(orders)-1] != nil) {
+			orders = append(orders, nil)
+		}
+	}
+	for {
+		i := strings.Index(out, prefix)
+		end := strings.Index(out, st)
+		if i < 0 || end < i {
+			raw(out)
+			return orders
+		}
+		raw(out[:i])
+		ctl := out[i+len(prefix) : end]
+		ctl = ctl[:controlEnd(ctl)]
+		out = out[end+len(st):]
+		if !strings.HasPrefix(ctl, "a=") {
+			continue
+		}
+		var keys []string
+		for kv := range strings.SplitSeq(ctl, ":") {
+			if k, _, _ := strings.Cut(kv, "="); k != "m" && k != "o" {
+				keys = append(keys, k)
+			}
+		}
+		orders = append(orders, keys)
 	}
 }

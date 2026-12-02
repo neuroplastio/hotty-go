@@ -3573,10 +3573,10 @@ func (z *dragDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 			if cap(z.Pr) >= int(zb0004) {
 				z.Pr = (z.Pr)[:zb0004]
 			} else {
-				z.Pr = make([]msgp.Number, zb0004)
+				z.Pr = make([]float64, zb0004)
 			}
 			for za0002 := range z.Pr {
-				err = z.Pr[za0002].DecodeMsg(dc)
+				z.Pr[za0002], err = dc.ReadFloat64()
 				if err != nil {
 					err = msgp.WrapError(err, "Pr", za0002)
 					return
@@ -3812,7 +3812,7 @@ func (z *dragDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 			for za0002 := range z.Pr {
-				err = z.Pr[za0002].EncodeMsg(en)
+				err = en.WriteFloat64(z.Pr[za0002])
 				if err != nil {
 					err = msgp.WrapError(err, "Pr", za0002)
 					return
@@ -3855,10 +3855,7 @@ func (z *dragDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize
-	for za0002 := range z.Pr {
-		s += z.Pr[za0002].Msgsize()
-	}
+	s += 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float64Size))
 	return
 }
 
@@ -4059,10 +4056,10 @@ func (z *dragEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 			if cap(z.Pr) >= int(zb0004) {
 				z.Pr = (z.Pr)[:zb0004]
 			} else {
-				z.Pr = make([]msgp.Number, zb0004)
+				z.Pr = make([]float64, zb0004)
 			}
 			for za0002 := range z.Pr {
-				err = z.Pr[za0002].DecodeMsg(dc)
+				z.Pr[za0002], err = dc.ReadFloat64()
 				if err != nil {
 					err = msgp.WrapError(err, "Pr", za0002)
 					return
@@ -4314,7 +4311,7 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 			for za0002 := range z.Pr {
-				err = z.Pr[za0002].EncodeMsg(en)
+				err = en.WriteFloat64(z.Pr[za0002])
 				if err != nil {
 					err = msgp.WrapError(err, "Pr", za0002)
 					return
@@ -4357,10 +4354,7 @@ func (z *dragEndDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize
-	for za0002 := range z.Pr {
-		s += z.Pr[za0002].Msgsize()
-	}
+	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float64Size))
 	return
 }
 

@@ -172,7 +172,7 @@ func controlEnd(s string) int {
 // returns the ack to add to it, "" for none.
 func (a *Acks) note(ctl string) string {
 	var act, surface, pace, ack string
-	var hasS, hasPace, hasAck bool
+	var hasS, hasID, hasPace, hasAck bool
 	for kv := range strings.SplitSeq(ctl, ":") {
 		k, v, _ := strings.Cut(kv, "=")
 		switch k {
@@ -184,6 +184,8 @@ func (a *Acks) note(ctl string) string {
 			pace, hasPace = v, true
 		case "ack":
 			ack, hasAck = v, true
+		case "id":
+			hasID = true
 		}
 	}
 	if act == "" || act == "q" {
@@ -212,7 +214,8 @@ func (a *Acks) note(ctl string) string {
 		out = "ack=" + strconv.Itoa(c.read)
 		c.sent = c.read
 	}
-	if act == "del" {
+	if act == "del" && (hasS || !hasID) {
+		// A Del of a resource (id, no s) forgets no surface.
 		a.forget(surface, hasS)
 	}
 	return out

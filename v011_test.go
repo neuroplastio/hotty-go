@@ -55,22 +55,21 @@ func TestPacedWire(t *testing.T) {
 	}
 }
 
-// A pen's pressure reads as any msgpack number: float32, float64, or an
-// int for a whole 0 or 1 (a JavaScript encoder writes that); and a precise
-// step's ints at any width.
+// A pen's pressure reads as a float of either width, and a precise step's
+// ints at any width.
 func TestPacedPressureWidths(t *testing.T) {
-	// {"c":0,"r":0,"x":300,"y":1,"pts":[[300,1,70000]],"pressure":[f32 0.5, f64 0.25, int 1]}
+	// {"c":0,"r":0,"x":300,"y":1,"pts":[[300,1,70000]],"pressure":[f32 0.5, f64 0.25]}
 	b := []byte{0x86,
 		0xa1, 'c', 0x00, 0xa1, 'r', 0x00,
 		0xa1, 'x', 0xcd, 0x01, 0x2c, 0xa1, 'y', 0x01,
 		0xa3, 'p', 't', 's', 0x91, 0x93, 0xcd, 0x01, 0x2c, 0x01, 0xce, 0x00, 0x01, 0x11, 0x70,
-		0xa8, 'p', 'r', 'e', 's', 's', 'u', 'r', 'e', 0x93, 0xca, 0x3f, 0x00, 0x00, 0x00, 0xcb, 0x3f, 0xd0, 0, 0, 0, 0, 0, 0, 0x01,
+		0xa8, 'p', 'r', 'e', 's', 's', 'u', 'r', 'e', 0x92, 0xca, 0x3f, 0x00, 0x00, 0x00, 0xcb, 0x3f, 0xd0, 0, 0, 0, 0, 0, 0,
 	}
 	e, ok := EventOf(Message{Control: Control{{"a", "ev"}, {"s", "b"}, {"e", EventDrag}, {"t", "c"}}, Payload: b})
 	if !ok || e.Drag == nil {
 		t.Fatalf("dropped: %v %+v", ok, e)
 	}
-	if want := []float64{0.5, 0.25, 1}; !reflect.DeepEqual(e.Drag.Pressure, want) {
+	if want := []float64{0.5, 0.25}; !reflect.DeepEqual(e.Drag.Pressure, want) {
 		t.Errorf("pressure %v, want %v", e.Drag.Pressure, want)
 	}
 	if want := []Point{{300, 1, 70000}}; !reflect.DeepEqual(e.Drag.Points, want) {
