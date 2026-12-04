@@ -306,7 +306,7 @@ const (
 
 The modifier keys held during a click, a press or a drag, as the bits of Event.Mods (SPEC §9).
 
-<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a>
+<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a>
 
 ```go
 const (
@@ -315,6 +315,7 @@ const (
 	FeatureCount       = "count"       // it says that a click repeats one before it (SPEC §9)
 	FeatureMenu        = "menu"        // it keeps a program's menu, shows its levels and lets the user pick from it (SPEC §10.7)
 	FeatureBackdrop    = "backdrop"    // it draws a placement with b=1 under the cells (Placement.Backdrop, SPEC §5.2)
+	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say (SPEC §9.11)
 )
 ```
 
