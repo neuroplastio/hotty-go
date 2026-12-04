@@ -732,21 +732,21 @@ func TestAPointCountsFromThePressAndAnAxisWithoutStepsIsZero(t *testing.T) {
 	}
 }
 
-func TestSnapChangingIsHeldAsTheLastAndASnapChangeIsNot(t *testing.T) {
+func TestAHeadingIsHeldAsTheLastAndADragendIsNot(t *testing.T) {
 	var p Pacer
 	placed(t, &p, "s", hotty.On)
-	snap := func(kind, block string) hotty.Event {
-		return hotty.Event{Surface: "s", Kind: kind, Target: "sheet", Snap: &hotty.Snap{Block: block}}
+	heading := func(to string) hotty.Event {
+		return hotty.Event{Surface: "s", Kind: hotty.EventHeading, Target: "a", Heading: &hotty.Heading{To: to}}
 	}
 	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
-	out := p.Pace(t0.Add(ms(1)), []hotty.Event{
-		snap(hotty.EventScrollSnapChanging, "half"), snap(hotty.EventScrollSnapChanging, "full"),
-	}, nil, Meta{})
+	out := p.Pace(t0.Add(ms(1)), []hotty.Event{heading("left"), heading("right")}, nil, Meta{})
 	if len(out) != 0 {
 		t.Fatal(kinds(out))
 	}
-	out = p.Pace(t0.Add(ms(2)), []hotty.Event{snap(hotty.EventScrollSnapChange, "full")}, nil, Meta{})
-	if kinds(out) != "scrollsnapchanging:sheet scrollsnapchange:sheet " || wire(t, out[0]).Snap.Block != "full" {
+	end := drag("s", "a", 2)
+	end.Kind = hotty.EventDragEnd
+	out = p.Pace(t0.Add(ms(2)), []hotty.Event{end}, nil, Meta{})
+	if kinds(out) != "heading:a dragend:a " || wire(t, out[0]).Heading.To != "right" {
 		t.Fatal(kinds(out))
 	}
 }

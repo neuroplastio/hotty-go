@@ -6270,6 +6270,81 @@ func (z *gestureStartDetail) Msgsize() (s int) {
 }
 
 // DecodeMsg implements msgp.Decodable
+func (z *headingDetail) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "to":
+			z.To, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "To")
+				return
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z headingDetail) EncodeMsg(en *msgp.Writer) (err error) {
+	// check for omitted fields
+	zb0001Len := uint32(1)
+	var zb0001Mask uint8 /* 1 bits */
+	_ = zb0001Mask
+	if z.To == "" {
+		zb0001Len--
+		zb0001Mask |= 0x1
+	}
+	// variable map header, size zb0001Len
+	err = en.Append(0x80 | uint8(zb0001Len))
+	if err != nil {
+		return
+	}
+	if (zb0001Mask & 0x1) == 0 { // if not omitted
+		// write "to"
+		err = en.Append(0xa2, 0x74, 0x6f)
+		if err != nil {
+			return
+		}
+		err = en.WriteString(z.To)
+		if err != nil {
+			err = msgp.WrapError(err, "To")
+			return
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z headingDetail) Msgsize() (s int) {
+	s = 1 + 3 + msgp.StringPrefixSize + len(z.To)
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
 func (z *hoverDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 	var field []byte
 	_ = field
@@ -7303,129 +7378,6 @@ func (z *pressDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	return
-}
-
-// DecodeMsg implements msgp.Decodable
-func (z *snapDetail) DecodeMsg(dc *msgp.Reader) (err error) {
-	var field []byte
-	_ = field
-	var zb0001 uint32
-	zb0001, err = dc.ReadMapHeader()
-	if err != nil {
-		err = msgp.WrapError(err)
-		return
-	}
-	if zb0001 > z5817a858limitMaps {
-		err = msgp.ErrLimitExceeded
-		return
-	}
-	for zb0001 > 0 {
-		zb0001--
-		field, err = dc.ReadMapKeyPtr()
-		if err != nil {
-			err = msgp.WrapError(err)
-			return
-		}
-		switch msgp.UnsafeString(field) {
-		case "block":
-			z.Block, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "Block")
-				return
-			}
-		case "inline":
-			z.Inline, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "Inline")
-				return
-			}
-		case "to":
-			z.To, err = dc.ReadString()
-			if err != nil {
-				err = msgp.WrapError(err, "To")
-				return
-			}
-		default:
-			err = dc.Skip()
-			if err != nil {
-				err = msgp.WrapError(err)
-				return
-			}
-		}
-	}
-	return
-}
-
-// EncodeMsg implements msgp.Encodable
-func (z snapDetail) EncodeMsg(en *msgp.Writer) (err error) {
-	// check for omitted fields
-	zb0001Len := uint32(3)
-	var zb0001Mask uint8 /* 3 bits */
-	_ = zb0001Mask
-	if z.Block == "" {
-		zb0001Len--
-		zb0001Mask |= 0x1
-	}
-	if z.Inline == "" {
-		zb0001Len--
-		zb0001Mask |= 0x2
-	}
-	if z.To == "" {
-		zb0001Len--
-		zb0001Mask |= 0x4
-	}
-	// variable map header, size zb0001Len
-	err = en.Append(0x80 | uint8(zb0001Len))
-	if err != nil {
-		return
-	}
-
-	// skip if no fields are to be emitted
-	if zb0001Len != 0 {
-		if (zb0001Mask & 0x1) == 0 { // if not omitted
-			// write "block"
-			err = en.Append(0xa5, 0x62, 0x6c, 0x6f, 0x63, 0x6b)
-			if err != nil {
-				return
-			}
-			err = en.WriteString(z.Block)
-			if err != nil {
-				err = msgp.WrapError(err, "Block")
-				return
-			}
-		}
-		if (zb0001Mask & 0x2) == 0 { // if not omitted
-			// write "inline"
-			err = en.Append(0xa6, 0x69, 0x6e, 0x6c, 0x69, 0x6e, 0x65)
-			if err != nil {
-				return
-			}
-			err = en.WriteString(z.Inline)
-			if err != nil {
-				err = msgp.WrapError(err, "Inline")
-				return
-			}
-		}
-		if (zb0001Mask & 0x4) == 0 { // if not omitted
-			// write "to"
-			err = en.Append(0xa2, 0x74, 0x6f)
-			if err != nil {
-				return
-			}
-			err = en.WriteString(z.To)
-			if err != nil {
-				err = msgp.WrapError(err, "To")
-				return
-			}
-		}
-	}
-	return
-}
-
-// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
-func (z snapDetail) Msgsize() (s int) {
-	s = 1 + 6 + msgp.StringPrefixSize + len(z.Block) + 7 + msgp.StringPrefixSize + len(z.Inline) + 3 + msgp.StringPrefixSize + len(z.To)
 	return
 }
 

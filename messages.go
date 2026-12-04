@@ -53,10 +53,10 @@ const (
 	// it stopped, counted as a dragend's is. A coast that rests sends none.
 	EventCoastEnd = "coastend"
 
-	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
-	// kind in its data-on: Event.Snap says which targets.
-	EventScrollSnapChanging = "scrollsnapchanging" // while a scroll moves, the target it would rest on changed; or, while an element with data-release is dragged, the to a release would give
-	EventScrollSnapChange   = "scrollsnapchange"   // the scroll came to rest on another target than it last rested on
+	// EventHeading is where a release would settle changing while an
+	// element with data-release is dragged (SPEC §9.11): Event.Heading.To
+	// is the to a release would give.
+	EventHeading = "heading"
 )
 
 // The kinds of pointer, as Pointer Events name them (SPEC §9), in
@@ -166,8 +166,8 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
-	// Snap is a scrollsnapchanging's or a scrollsnapchange's (SPEC §9.12).
-	Snap *Snap
+	// Heading is a heading's (SPEC §9.11).
+	Heading *Heading
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -276,11 +276,9 @@ type View struct {
 	AtEnd bool
 }
 
-// Snap is what a scroll snap event reports (SPEC §9.12): the id of the
-// snap target along each axis, empty where there is none or it has no id,
-// and, from an element with data-release, where a release would settle.
-type Snap struct {
-	Block, Inline string
+// Heading is where a dragged element with data-release is heading (SPEC
+// §9.11).
+type Heading struct {
 	// To is where a release would settle, as a dragend's Drag.To says it.
 	To string
 }
@@ -561,10 +559,10 @@ func readDetail(e *Event) {
 				}
 			}
 		}
-	case EventScrollSnapChanging, EventScrollSnapChange:
-		var d snapDetail
+	case EventHeading:
+		var d headingDetail
 		if decodeBody(b, &d) {
-			e.Snap = &Snap{Block: d.Block, Inline: d.Inline, To: d.To}
+			e.Heading = &Heading{To: d.To}
 		}
 	case EventCommand:
 		var d commandDetail
@@ -856,11 +854,11 @@ func detailOf(e Event) []byte {
 			in[id] = viewArea{C: &a.Col, R: &a.Row, W: &a.W, H: &a.H}
 		}
 		d = &viewDetail{In: in, End: e.View.AtEnd}
-	case EventScrollSnapChanging, EventScrollSnapChange:
-		if e.Snap == nil {
+	case EventHeading:
+		if e.Heading == nil {
 			return nil
 		}
-		d = &snapDetail{Block: e.Snap.Block, Inline: e.Snap.Inline, To: e.Snap.To}
+		d = &headingDetail{To: e.Heading.To}
 	case EventCommand:
 		if e.Command == nil {
 			return nil

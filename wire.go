@@ -330,12 +330,9 @@ type viewArea struct {
 	H *int `msg:"h,omitempty"`
 }
 
-// snapDetail is a scrollsnapchanging's and a scrollsnapchange's: the ids
-// of the snap targets along each axis, and a release's choice.
-type snapDetail struct {
-	Block  string `msg:"block,omitempty"`
-	Inline string `msg:"inline,omitempty"`
-	To     string `msg:"to,omitempty"`
+// headingDetail is a heading's: where a release would settle.
+type headingDetail struct {
+	To string `msg:"to,omitempty"`
 }
 
 type commandDetail struct {

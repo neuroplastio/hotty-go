@@ -6,7 +6,7 @@ import (
 )
 
 // 0.12's wire: a dragend's translation, velocity and to, a gesture's
-// rotation, and the scroll snap events go out and come back as they were.
+// rotation, and a heading go out and come back as they were.
 func TestFeedbackWire(t *testing.T) {
 	for _, e := range []Event{
 		{Surface: "b", Kind: EventDragEnd, Target: "card", Drag: &Drag{Col: 3, Row: 4,
@@ -16,10 +16,8 @@ func TestFeedbackWire(t *testing.T) {
 		{Surface: "b", Kind: EventDragEnd, Target: "pen", Drag: &Drag{Col: 2, Row: 2, X: 13, Y: 9, HasX: true, HasY: true,
 			Points: []Point{{13, 9, 5}}, Translation: [2]float64{4, 2.5}, HasTranslation: true, Velocity: [2]float64{0.5, 0.25}, HasVelocity: true}},
 		{Surface: "b", Kind: EventGesture, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Rotation: -22.5, Fingers: 2}},
-		{Surface: "b", Kind: EventScrollSnapChanging, Target: "sheet", Snap: &Snap{Block: "half"}},
-		{Surface: "b", Kind: EventScrollSnapChanging, Target: "card", Snap: &Snap{To: "right"}},
-		{Surface: "b", Kind: EventScrollSnapChange, Target: "pages", Snap: &Snap{Block: "p2", Inline: "c1"}},
-		{Surface: "b", Kind: EventScrollSnapChange, Target: "pages", Snap: &Snap{}},
+		{Surface: "b", Kind: EventHeading, Target: "card", Heading: &Heading{To: "right"}},
+		{Surface: "b", Kind: EventHeading, Target: "card", Heading: &Heading{}},
 		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{Translation: [2]float64{-310.25, 42}, HasTranslation: true}},
 		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{}},
 		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 2.25, Rotation: 0, Fingers: 1,
@@ -62,9 +60,9 @@ func TestFeedbackDetails(t *testing.T) {
 	if r.Gesture == nil || r.Gesture.Rotation != 30 {
 		t.Errorf("a gesture's rotation: %+v", r.Gesture)
 	}
-	sn, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "scrollsnapchange"}, {"t", "pages"}}, `{"inline":"c3"}`))
-	if sn.Snap == nil || *sn.Snap != (Snap{Inline: "c3"}) {
-		t.Errorf("a scrollsnapchange: %+v", sn.Snap)
+	hd, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "heading"}, {"t", "card"}}, `{"to":"up"}`))
+	if hd.Heading == nil || *hd.Heading != (Heading{To: "up"}) {
+		t.Errorf("a heading: %+v", hd.Heading)
 	}
 }
 

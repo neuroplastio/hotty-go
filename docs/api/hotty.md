@@ -149,6 +149,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z FormField) EncodeMsg(en *msgp.Writer) (err error)`](#FormField.EncodeMsg)
   - [`func (z FormField) Msgsize() (s int)`](#FormField.Msgsize)
 - [`type Gesture`](#Gesture)
+- [`type Heading`](#Heading)
 - [`type HitCell`](#HitCell)
   - [`func (z *HitCell) DecodeMsg(dc *msgp.Reader) (err error)`](#HitCell.DecodeMsg)
   - [`func (z *HitCell) EncodeMsg(en *msgp.Writer) (err error)`](#HitCell.EncodeMsg)
@@ -237,7 +238,6 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *Size) DecodeMsg(dc *msgp.Reader) (err error)`](#Size.DecodeMsg)
   - [`func (z Size) EncodeMsg(en *msgp.Writer) (err error)`](#Size.EncodeMsg)
   - [`func (z Size) Msgsize() (s int)`](#Size.Msgsize)
-- [`type Snap`](#Snap)
 - [`type Step`](#Step)
 - [`type TouchArea`](#TouchArea)
   - [`func TouchOf(m Message) ([]TouchArea, error)`](#TouchOf)
@@ -320,7 +320,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventCoastEnd"></a><a id="EventScrollSnapChanging"></a><a id="EventScrollSnapChange"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventCoastEnd"></a><a id="EventHeading"></a>
 
 ```go
 const (
@@ -366,10 +366,10 @@ const (
 	// it stopped, counted as a dragend's is. A coast that rests sends none.
 	EventCoastEnd = "coastend"
 
-	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
-	// kind in its data-on: Event.Snap says which targets.
-	EventScrollSnapChanging = "scrollsnapchanging" // while a scroll moves, the target it would rest on changed; or, while an element with data-release is dragged, the to a release would give
-	EventScrollSnapChange   = "scrollsnapchange"   // the scroll came to rest on another target than it last rested on
+	// EventHeading is where a release would settle changing while an
+	// element with data-release is dragged (SPEC §9.11): Event.Heading.To
+	// is the to a release would give.
+	EventHeading = "heading"
 )
 ```
 
@@ -1653,8 +1653,8 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
-	// Snap is a scrollsnapchanging's or a scrollsnapchange's (SPEC §9.12).
-	Snap *Snap
+	// Heading is a heading's (SPEC §9.11).
+	Heading *Heading
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -1816,6 +1816,17 @@ type Gesture struct {
 ```
 
 Gesture is where a gesture's centre is and its transform since the start (SPEC §9.8). Each gesture carries the whole transform, never a step: a program applies Scale about the centre where the gesture began, Rotation, and the centre's move, to the view it had at the start.
+
+## <a id="Heading"></a>type Heading
+
+```go
+type Heading struct {
+	// To is where a release would settle, as a dragend's Drag.To says it.
+	To string
+}
+```
+
+Heading is where a dragged element with data-release is heading (SPEC §9.11).
 
 ## <a id="HitCell"></a>type HitCell
 
@@ -2795,18 +2806,6 @@ func (z Size) Msgsize() (s int)
 ```
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
-
-## <a id="Snap"></a>type Snap
-
-```go
-type Snap struct {
-	Block, Inline string
-	// To is where a release would settle, as a dragend's Drag.To says it.
-	To string
-}
-```
-
-Snap is what a scroll snap event reports (SPEC §9.12): the id of the snap target along each axis, empty where there is none or it has no id, and, from an element with data-release, where a release would settle.
 
 ## <a id="Step"></a>type Step
 

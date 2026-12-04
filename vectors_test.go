@@ -699,8 +699,8 @@ func eventView(e Event) map[string]any {
 		}
 		view["view"] = map[string]any{"areas": areas, "at_end": v.AtEnd}
 	}
-	if sn := e.Snap; sn != nil {
-		view["snap"] = map[string]any{"block": sn.Block, "inline": sn.Inline, "to": sn.To}
+	if h := e.Heading; h != nil {
+		view["heading"] = map[string]any{"to": h.To}
 	}
 	return view
 }
