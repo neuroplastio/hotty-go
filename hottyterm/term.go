@@ -376,7 +376,6 @@ func (t *Term) Detect(ctx context.Context) bool {
 	}
 	if t.known != nil {
 		t.detected, t.native, t.caps = true, t.known.Native, t.known.Caps
-		t.acks.SetVersion(t.known.Caps.V)
 		t.mu.Unlock()
 		return t.native
 	}
@@ -408,7 +407,6 @@ func (t *Term) Detect(ctx context.Context) bool {
 					// route holds t.mu.
 					if was == hotty.Text && d.State == hotty.Native {
 						t.native, t.caps, t.lateOpen = true, d.Caps, false
-						t.acks.SetVersion(d.Caps.V)
 						t.acks.ResetStream()
 					}
 					return false // the answer goes on to Events
@@ -445,7 +443,6 @@ func (t *Term) Detect(ctx context.Context) bool {
 			native := d.State == hotty.Native
 			late = t.Late && !native
 			t.detected, t.native, t.caps, t.lateOpen = true, native, d.Caps, late
-			t.acks.SetVersion(d.Caps.V)
 			t.acks.ResetStream()
 			mu.Unlock()
 			t.mu.Unlock()

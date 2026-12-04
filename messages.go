@@ -1014,8 +1014,8 @@ func Speaks(query Control) bool {
 
 // SharedVersion is the highest version a query lists (v, SPEC §4) that is
 // among Versions, the one a host that speaks them answers in; false when
-// the query lists none. A host that speaks 0.9 as well answers v=0.9 in
-// 0.9, and v=0.9,0.10 in 0.10.
+// the query lists none. A host that speaks 0.11 as well answers v=0.11 in
+// 0.11, and v=0.11,0.12 in 0.12.
 func SharedVersion(query Control) (string, bool) {
 	listed := strings.Split(Get(query, "v"), ",")
 	for _, v := range slices.Backward(Versions()) {
@@ -1029,7 +1029,7 @@ func SharedVersion(query Control) (string, bool) {
 // ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks
 // Versions: caps, as ReplyCaps writes them, with V the version SharedVersion
 // finds, and an EVERSION error when the query lists none, its detail the
-// versions spoken, comma-separated (0.9,0.10). caps.V is replaced, in
+// versions spoken, comma-separated (0.11,0.12). caps.V is replaced, in
 // caps.Raw too; the host speaks that version to the program from then on, which a host that
 // keeps a session's version learns from SharedVersion.
 func ReplyQuery(query Control, caps Caps) string {

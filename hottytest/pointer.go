@@ -373,10 +373,9 @@ func (h *Host) auxClickAt(at pointerLocation, n *html.Node, button, mods int) {
 
 // stepOf is the pointer's step in t, the element an event's t names, for a
 // click, a press, an auxclick or a contextmenu (SPEC §9, Steps): where the
-// step was measured in t itself (in), t has data-steps, and the session
-// speaks 0.11; nil for none.
+// step was measured in t itself (in) and t has data-steps; nil for none.
 func (h *Host) stepOf(t, in *html.Node, step *[2]int) *hotty.Step {
-	if t == nil || t != in || step == nil || !h.paces() {
+	if t == nil || t != in || step == nil {
 		return nil
 	}
 	x, y, hasX, hasY := placeSteps(steps(t), step[0], step[1])
@@ -423,9 +422,9 @@ func (h *Host) auxTarget(el *html.Node, button int) *html.Node {
 // moveAt says where the pointer is over the element with move in its
 // data-on under it (SPEC §9.4): the nearest from the element under the
 // pointer outward, none where it has no id. Leaving one says out. Only a
-// 0.11 session with the feature hover hears it.
+// session with the feature hover hears it.
 func (h *Host) moveAt(at pointerLocation, keys []string) {
-	if !h.paces() || !h.hears(hotty.FeatureHover) {
+	if !h.hears(hotty.FeatureHover) {
 		return
 	}
 	var on *html.Node

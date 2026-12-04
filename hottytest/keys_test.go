@@ -381,8 +381,8 @@ func TestReadonlyField(t *testing.T) {
 }
 
 func TestKeymapByVersion(t *testing.T) {
-	// 0.9 and 0.10 read keymaps alike: data-keys-inner holds inside.
-	for _, tt := range []struct{ version, value string }{{"0.9", "abx"}, {"0.10", "abx"}} {
+	// 0.11 and 0.12 read keymaps alike: data-keys-inner holds inside.
+	for _, tt := range []struct{ version, value string }{{"0.11", "abx"}, {"0.12", "abx"}} {
 		t.Run(tt.version, func(t *testing.T) {
 			h := shown(t, "s", `<div data-keys="ctrl+a=line-start" data-keys-inner="ctrl+a=line-end"><input id=f value=ab></div>`)
 			send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "v", V: tt.version}}, nil), hotty.Focus("s", "f"))

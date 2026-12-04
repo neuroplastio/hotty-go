@@ -51,9 +51,9 @@ const (
 //
 // The terminal is a host when it answers the query with capabilities that
 // decode and name a version the query listed (Versions, SPEC §4): Caps.V
-// is the one it met, 0.9 or 0.10, which the host speaks from then on and
-// which the program reads when it must tell them apart. A 0.9 host sends
-// no pointer kind, finger, cut, gesture or wheel (SDK.md §3.8). Any
+// is the one it met, 0.11 or 0.12, which the host speaks from then on and
+// which the program reads when it must tell them apart. A 0.11 host names
+// a gesture's rotation angle (SDK.md §3.8). Any
 // other answer, an error (EVERSION, from a host that speaks other
 // versions) or capabilities this package cannot read (a 0.1 host's JSON),
 // makes the State Text at once: a host, but not one this program can use

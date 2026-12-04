@@ -98,7 +98,6 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (a *Acks) Ready() string`](#Acks.Ready)
   - [`func (a *Acks) Reset(surface string)`](#Acks.Reset)
   - [`func (a *Acks) ResetStream()`](#Acks.ResetStream)
-  - [`func (a *Acks) SetVersion(v string)`](#Acks.SetVersion)
   - [`func (a *Acks) Stamp(cmds string) string`](#Acks.Stamp)
 - [`type Action`](#Action)
   - [`func (a Action) Moves() bool`](#Action.Moves)
@@ -289,7 +288,7 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.10 and 0.11 as well: Versions.
+	// speaks 0.11 as well: Versions.
 	Version = "0.12"
 )
 ```
@@ -767,7 +766,7 @@ PointerKind is the kind of pointer a program takes pointer as (SPEC §9): Pointe
 func Query(n int, opts ...QueryOption) string
 ```
 
-Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.9,0.10, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
+Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.11,0.12, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
 
 ## <a id="Ready"></a>func Ready
 
@@ -775,7 +774,7 @@ Query asks whether the terminal is a hotty host that speaks a version in Version
 func Ready(surface string, opts ...ReplyOption) string
 ```
 
-Ready answers the events of a paced surface the program has read, and changes nothing (a=ready, SPEC §9.10): what its Ack covers. With no surface it answers the terminal's stream, the events with no surface. Any other command answers by its ack as well, so a program sends Ready only when it has nothing else to send. Without Ack it answers nothing: Acks.Stamp gives it one. It goes only to a 0.11 host, which a 0.10 host answers EINVAL.
+Ready answers the events of a paced surface the program has read, and changes nothing (a=ready, SPEC §9.10): what its Ack covers. With no surface it answers the terminal's stream, the events with no surface. Any other command answers by its ack as well, so a program sends Ready only when it has nothing else to send. Without Ack it answers nothing: Acks.Stamp gives it one.
 
 ## <a id="RemoveAttr"></a>func RemoveAttr
 
@@ -823,7 +822,7 @@ ReplyOK is a host's success reply (SPEC §3.6), as a host or a relay answering f
 func ReplyQuery(query Control, caps Caps) string
 ```
 
-ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.9,0.10). caps.V is replaced, in caps.Raw too; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
+ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.11,0.12). caps.V is replaced, in caps.Raw too; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
 
 ## <a id="Res"></a>func Res
 
@@ -897,7 +896,7 @@ SetVar sets the custom property --name on an element.
 func SharedVersion(query Control) (string, bool)
 ```
 
-SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.9 as well answers v=0.9 in 0.9, and v=0.9,0.10 in 0.10.
+SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.11 as well answers v=0.11 in 0.11, and v=0.11,0.12 in 0.12.
 
 ## <a id="Speaks"></a>func Speaks
 
@@ -947,7 +946,7 @@ ValidName reports whether s is a surface name a host accepts: 1 to 64 of A–Z, 
 func Versions() []string
 ```
 
-Versions are the protocol versions this package speaks, oldest first: 0.10, 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.10 is after 0.9.
+Versions are the protocol versions this package speaks, oldest first: 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.12 is after 0.9.
 
 ## <a id="WithdrawLate"></a>func WithdrawLate
 
@@ -966,7 +965,7 @@ type Acks struct {
 }
 ```
 
-Acks keeps, for a program, how many events of each surface it has read, and how many of the terminal's stream, the events with no surface, so that every command it sends answers a paced one (SPEC §9.10, SDK.md §4.9). The SDK layer's components count each event as they hand it to the program (Read) and stamp what they send (Stamp); a program never counts. Its zero value is ready to use, in a 0.11 session; it is safe for a reader and a writer at once.
+Acks keeps, for a program, how many events of each surface it has read, and how many of the terminal's stream, the events with no surface, so that every command it sends answers a paced one (SPEC §9.10, SDK.md §4.9). The SDK layer's components count each event as they hand it to the program (Read) and stamp what they send (Stamp); a program never counts. Its zero value is ready to use; it is safe for a reader and a writer at once.
 
 ### <a id="Acks.Owed"></a>func (*Acks) Owed
 
@@ -990,7 +989,7 @@ Read counts e as read: under its surface, or the stream's with none. It is calle
 func (a *Acks) Ready() string
 ```
 
-Ready is a Ready, stamped, for each paced surface whose count rose since the last ack that went to it, and for the stream where it is paced and its count rose: what a program that sends nothing after what it read sends. It is "" when none needs one, and in a session before 0.11.
+Ready is a Ready, stamped, for each paced surface whose count rose since the last ack that went to it, and for the stream where it is paced and its count rose: what a program that sends nothing after what it read sends. It is "" when none needs one.
 
 ### <a id="Acks.Reset"></a>func (*Acks) Reset
 
@@ -1007,14 +1006,6 @@ func (a *Acks) ResetStream()
 ```
 
 ResetStream starts the stream's count again, at a new answer to the query: a late answer, or a terminal that attaches.
-
-### <a id="Acks.SetVersion"></a>func (*Acks) SetVersion
-
-```go
-func (a *Acks) SetVersion(v string)
-```
-
-SetVersion says which version the session speaks (SPEC §4): before 0.11 nothing is paced, so Stamp stamps nothing and Ready sends nothing. "" is this package's Version.
 
 ### <a id="Acks.Stamp"></a>func (*Acks) Stamp
 
@@ -1180,7 +1171,7 @@ The axes of Scroll.
 
 ```go
 type Caps struct {
-	// V is the protocol version the host implements, one of Versions: "0.10".
+	// V is the protocol version the host implements, one of Versions: "0.12".
 	V string `msg:"v"`
 	// CellCSS is a cell's size in CSS pixels (SPEC §5.3); the zero Size
 	// when the host did not say.
@@ -1411,7 +1402,7 @@ type Detector struct {
 
 Detector decides whether the terminal is a hotty host (SDK.md §3.8). It is a state machine with the time passed in, so it behaves the same however the program reads the terminal: the program sends what Start returns, gives it each DA1 answer and each reply it reads, calls Tick at Deadline, and End when the input ends or it gives up.
 
-The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.9 or 0.10, which the host speaks from then on and which the program reads when it must tell them apart. A 0.9 host sends no pointer kind, finger, cut, gesture or wheel (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
+The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.11 or 0.12, which the host speaks from then on and which the program reads when it must tell them apart. A 0.11 host names a gesture's rotation angle (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
 
 Every DA1 answer from the start until Done is detection's, and the program swallows it: it answers the query's fence, or a question asked before, and is no key. A reply that answers the query, ok or an error, is detection's whenever it comes.
 

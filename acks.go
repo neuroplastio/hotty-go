@@ -12,8 +12,8 @@ import (
 // that every command it sends answers a paced one (SPEC §9.10, SDK.md
 // §4.9). The SDK layer's components count each event as they hand it to
 // the program (Read) and stamp what they send (Stamp); a program never
-// counts. Its zero value is ready to use, in a 0.11 session; it is safe for
-// a reader and a writer at once.
+// counts. Its zero value is ready to use; it is safe for a reader and a
+// writer at once.
 type Acks struct {
 	mu       sync.Mutex
 	surfaces map[string]*ackCount
@@ -21,21 +21,11 @@ type Acks struct {
 	// not counted, and the next Doc starts them from 0.
 	gone   map[string]bool
 	stream ackCount
-	old    bool
 }
 
 type ackCount struct {
 	read, sent int
 	paced      bool
-}
-
-// SetVersion says which version the session speaks (SPEC §4): before 0.11
-// nothing is paced, so Stamp stamps nothing and Ready sends nothing. ""
-// is this package's Version.
-func (a *Acks) SetVersion(v string) {
-	a.mu.Lock()
-	a.old = v != "" && versionBefore(v, "0.11")
-	a.mu.Unlock()
 }
 
 // versionBefore reports whether version v comes before w, each major.minor
@@ -114,7 +104,7 @@ func (a *Acks) Stamp(cmds string) string {
 	if strings.Contains(cmds, ris) {
 		a.forget("", false)
 	}
-	if a.old || !strings.Contains(cmds, prefix) {
+	if !strings.Contains(cmds, prefix) {
 		return cmds
 	}
 	var b strings.Builder
@@ -242,9 +232,6 @@ func (a *Acks) forget(surface string, one bool) {
 func (a *Acks) Owed() bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.old {
-		return false
-	}
 	for _, c := range a.surfaces {
 		if c.paced && c.read > c.sent {
 			return true
@@ -256,13 +243,10 @@ func (a *Acks) Owed() bool {
 // Ready is a Ready, stamped, for each paced surface whose count rose since
 // the last ack that went to it, and for the stream where it is paced and
 // its count rose: what a program that sends nothing after what it read
-// sends. It is "" when none needs one, and in a session before 0.11.
+// sends. It is "" when none needs one.
 func (a *Acks) Ready() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.old {
-		return ""
-	}
 	var names []string
 	for s, c := range a.surfaces {
 		if c.paced && c.read > c.sent {

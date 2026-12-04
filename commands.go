@@ -9,7 +9,7 @@ import (
 
 // Query asks whether the terminal is a hotty host that speaks a version in
 // Versions, fenced by Primary Device Attributes (SPEC §4): it lists them,
-// v=0.9,0.10, and a host replies to the query, numbered n, before the DA1
+// v=0.11,0.12, and a host replies to the query, numbered n, before the DA1
 // answer every terminal sends, in the highest version they share or with
 // EVERSION. A DA1 answer with no reply before it means there is no
 // host. Late asks for a late answer as well.
@@ -871,8 +871,7 @@ func Blur(surface string, opts ...ReplyOption) string {
 // surface it answers the terminal's stream, the events with no surface.
 // Any other command answers by its ack as well, so a program sends Ready
 // only when it has nothing else to send. Without Ack it answers nothing:
-// Acks.Stamp gives it one. It goes only to a 0.11 host, which a 0.10
-// host answers EINVAL.
+// Acks.Stamp gives it one.
 func Ready(surface string, opts ...ReplyOption) string {
 	ctl := Control{{"a", "ready"}}
 	if surface != "" {

@@ -14,11 +14,9 @@ import (
 )
 
 // native is a Session that has found a hotty terminal.
-// native is a Session with a 0.10 host, which paces nothing: what it
-// writes is what was sent.
 func native() *Session {
 	h := New()
-	h.Mode, h.Caps = Native, hotty.Caps{V: "0.10"}
+	h.Mode, h.Caps = Native, hotty.Caps{V: hotty.Version}
 	h.answered()
 	return h
 }

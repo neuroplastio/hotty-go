@@ -6,9 +6,9 @@ called surfaces, on rectangles of cells, and hears what the user does in
 them. A surface can be a card left in the scrollback, a chart that streams,
 a form that asks, or the panels of a full-screen Bubble Tea program.
 
-It speaks hotty 0.12, 0.11 and 0.10 (`hotty.Versions`, SPEC §4, §15): a
-host of any of them is a host to it, and `Caps.V` says which. Its query
-lists them (`a=q:n=1:v=0.10,0.11,0.12`, SPEC §4); a terminal of no version it lists is no host
+It speaks hotty 0.12 and 0.11 (`hotty.Versions`, SPEC §4, §15): a host of
+either is a host to it, and `Caps.V` says which. Its query lists both
+(`a=q:n=1:v=0.11,0.12`, SPEC §4); a terminal of no version it lists is no host
 to it, and the program draws in cells. A key is named as
 [myelin key names](https://github.com/neuroplastio/myelin/blob/myelinkey/v0.1.0/myelinkey/SPEC.md)
 names it (`ctrl+a`, `arrow_left`, `shift+g`; SPEC §10.4), and a host's
@@ -126,7 +126,7 @@ of what it imports:
 go get neuroplast.io/hotty-go neuroplast.io/hotty-go/hottyterm
 ```
 
-0.12.x speaks hotty 0.12, 0.11 and 0.10; the patch number is this repository's own.
+0.12.x speaks hotty 0.12 and 0.11; the patch number is this repository's own.
 
 Up to v0.7.0 the modules were `github.com/neuroplastio/hotty-go/...`; from
 v0.7.1 they are `neuroplast.io/hotty-go/...`, so upgrading changes the import

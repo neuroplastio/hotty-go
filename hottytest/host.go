@@ -14,13 +14,11 @@
 // command as SPEC §3.6 has hosts do. It passes the hotty conformance
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
-// features it lacks. It speaks 0.12, 0.11 and 0.10 (HOST.md §5): a
-// session before 0.12 hears a gesture's turn as angle; a 0.10 session is
-// paced not at all, and hears no move, no step on a click, a press, an
-// auxclick or a contextmenu, no point of a drag and no times on a command.
-// It lays nothing out and draws no pixels: a placement with auto rows gets
-// an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a
-// pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change
+// features it lacks. It speaks 0.12 and 0.11 (HOST.md §5): a 0.11
+// session hears a gesture's turn as angle. It lays nothing out and draws
+// no pixels: a placement with auto rows gets an estimate (AutoRows),
+// nothing in it scrolls, and a test says where in an element a pointer is
+// (ContextMenuStep, ClickStep, DragStartStep). A document change
 // that invalidates the focused element keeps the surface keyboard on the
 // body, committing a user edit if the control is still in the document.
 //
@@ -283,7 +281,7 @@ type Host struct {
 	alt      bool               // the alternate screen is on
 	// pacer holds and merges the events of surfaces placed with pace=1,
 	// and the stream's after an Edit with pace=1, with a window of one
-	// round, in a 0.11 session (SPEC §9.10).
+	// round (SPEC §9.10).
 	pacer pace.Pacer
 	// moving is the element with move in its data-on the pointer is over,
 	// on movingIn, which last heard a move (SPEC §9.4).
@@ -628,12 +626,10 @@ func (h *Host) protocol(format string, args ...any) {
 // command carries out one command and answers it (SPEC §3.6).
 func (h *Host) command(m hotty.Message) {
 	a := hotty.Get(m.Control, "a")
-	if h.paces() {
-		// What the command's ack releases goes after its reply.
-		h.pacer.Window = 1
-		h.pacer.Command(time.Now(), m)
-		defer h.release()
-	}
+	// What the command's ack releases goes after its reply.
+	h.pacer.Window = 1
+	h.pacer.Command(time.Now(), m)
+	defer h.release()
 	h.faultOp = -1
 	code, detail, extra := h.do(a, m)
 	if code == "" {
@@ -694,7 +690,7 @@ func (h *Host) command(m hotty.Message) {
 func (h *Host) send(enc string) {
 	var d hotty.Decoder
 	m, r := d.Feed(enc)
-	if r == hotty.Complete && h.paces() {
+	if r == hotty.Complete {
 		if ev, ok := hotty.EventOf(m); ok {
 			// The test gives a precise drag's points (DragPath): the pacer
 			// only merges them.
@@ -723,15 +719,9 @@ func (h *Host) write(enc string) {
 	h.in.write(enc)
 }
 
-// paces reports whether the session paces: one of 0.11 or later.
-func (h *Host) paces() bool { return h.version != "0.10" }
-
 // flushHeld sends what the pacer holds, before anything else the host
 // writes to the program's input: a key's bytes, a reply (SPEC §9.10).
 func (h *Host) flushHeld() {
-	if !h.paces() {
-		return
-	}
 	for _, e := range h.pacer.Flush(time.Now()) {
 		h.write(hotty.EncodeEvent(e))
 	}
@@ -750,7 +740,7 @@ func (h *Host) release() {
 func (h *Host) Paced(surface string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.paces() && h.pacer.Paced(surface)
+	return h.pacer.Paced(surface)
 }
 
 func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.Control) {
@@ -762,17 +752,15 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		}
 		return "", "", nil
 	}
-	if h.paces() {
-		// ack is a whole number up to 2^53 − 1, or the command is not
-		// applied (SPEC §9.10). What it answers, the pacer has taken.
-		if _, ok := hotty.Lookup(m.Control, "ack"); ok {
-			if _, valid := hotty.AckOf(m); !valid {
-				return hotty.EINVAL, "bad ack", nil
-			}
+	// ack is a whole number up to 2^53 − 1, or the command is not applied
+	// (SPEC §9.10). What it answers, the pacer has taken.
+	if _, ok := hotty.Lookup(m.Control, "ack"); ok {
+		if _, valid := hotty.AckOf(m); !valid {
+			return hotty.EINVAL, "bad ack", nil
 		}
-		if a == "ready" && !hotty.Has(m.Control, "s") {
-			return "", "", nil
-		}
+	}
+	if a == "ready" && !hotty.Has(m.Control, "s") {
+		return "", "", nil
 	}
 	if a == "res" {
 		id := hotty.Get(m.Control, "id")
@@ -816,11 +804,7 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		return "", "", nil
 	}
 	switch a {
-	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit":
-	case "ready":
-		if !h.paces() {
-			return hotty.EINVAL, "unknown action " + a, nil
-		}
+	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit", "ready":
 	default:
 		return hotty.EINVAL, "unknown action " + a, nil
 	}
@@ -1507,8 +1491,8 @@ type drag struct {
 // in progress its points (SPEC §9.1): every move since the event before,
 // oldest first, with a pen's pressure at each, nil for none. This host
 // measures no moves, so the test says them. Only an element with path in
-// its data-on, and steps, hears them, in a 0.11 session; a paced surface
-// merges them as a host does (SPEC §9.10).
+// its data-on, and steps, hears them; a paced surface merges them as a
+// host does (SPEC §9.10).
 func (h *Host) DragPath(points []hotty.Point, pressure []float64) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -1516,7 +1500,7 @@ func (h *Host) DragPath(points []hotty.Point, pressure []float64) error {
 	if d == nil {
 		return ErrNoDrag
 	}
-	if h.paces() && listens("path")(d.start) && (d.n[0] > 0 || d.n[1] > 0) {
+	if listens("path")(d.start) && (d.n[0] > 0 || d.n[1] > 0) {
 		d.pts, d.pressure = points, pressure
 	}
 	return nil

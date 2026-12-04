@@ -410,9 +410,8 @@ func (h *Session) detected(was time.Time) (tea.Msg, tea.Cmd) {
 }
 
 // answered starts the terminal stream's count at a reply to the query
-// (SPEC §9.10), in the session's version.
+// (SPEC §9.10).
 func (h *Session) answered() {
-	h.acks.SetVersion(h.Caps.V)
 	h.acks.ResetStream()
 }
 

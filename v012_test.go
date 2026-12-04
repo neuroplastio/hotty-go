@@ -121,7 +121,7 @@ func TestCanvasDetails(t *testing.T) {
 // one of 0.12, and reads back the same; a Detail goes as it came.
 func TestEncodeEventForVersion(t *testing.T) {
 	e := Event{Surface: "b", Kind: EventGestureEnd, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Rotation: -22.5, Fingers: 1}}
-	for v, key := range map[string]string{"0.10": "angle", "0.11": "angle", "0.12": "rotation", "": "rotation"} {
+	for v, key := range map[string]string{"0.11": "angle", "0.12": "rotation", "": "rotation"} {
 		enc := EncodeEventFor(e, v)
 		m := decodeOne(t, enc)
 		fields := rawFields(m.Payload)

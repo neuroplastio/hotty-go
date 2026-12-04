@@ -28,7 +28,7 @@ var features = map[string]bool{
 	"decode.unterminated": true,
 	"scanner.da1":         true,
 	"graphemes":           true,
-	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.12 (SPEC §15)
+	"speaks-0.11":         true, // this package speaks 0.11 as well as 0.12 (SPEC §15)
 }
 
 func applies(t *testing.T, requires []string) {
@@ -1197,7 +1197,6 @@ func TestPaceVectors(t *testing.T) {
 	for _, v := range sdkVectors(t).Pace {
 		t.Run(v.Name, func(t *testing.T) {
 			var a Acks
-			a.SetVersion(v.V)
 			for i, op := range v.Ops {
 				switch {
 				case op.Read != nil:

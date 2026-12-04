@@ -20,7 +20,7 @@ func TestPointerKind(t *testing.T) {
 	h := shown(t, "s", `<button id=b>b</button><div id=c data-on=contextmenu>c</div>`)
 	_ = h.Click("s", "b")
 	expect(t, sent(h), "ev focus t=b", `ev click t=b {"pointer":"mouse"}`)
-	query(h, "0.10,0.11")
+	query(h, "0.11,0.12")
 	h.UsePointer(hotty.PointerPen)
 	_ = h.Click("s", "b")
 	_ = h.ContextMenu("s", "c", 0, 1)
@@ -44,7 +44,7 @@ func TestFingers(t *testing.T) {
 	send(h, hotty.Doc("m", `<div id=fa data-on="drag click">a</div><div id=fb data-on=drag data-steps="0 4">b</div><button id=fire>f</button>`),
 		hotty.Place("m", hotty.Placement{Cols: 10, Rows: 4, Press: hotty.On}))
 	h.drain()
-	query(h, "0.10")
+	query(h, "0.11")
 	a, err := h.TouchDragStart("m", "fa", 1, 0)
 	if err != nil || a != 0 {
 		t.Fatalf("first finger: %d, %v", a, err)
@@ -109,7 +109,7 @@ func TestFingers(t *testing.T) {
 // then gestureend (SPEC §9.8).
 func TestGesture(t *testing.T) {
 	h := shown(t, "g", `<div id=map data-on="drag gesture" data-steps="8 2"><p id=in>in</p></div><div id=plain>p</div>`)
-	query(h, "0.10")
+	query(h, "0.11")
 	if _, err := h.TouchDragStart("g", "map", 2, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestGesture(t *testing.T) {
 		`ev gestureend t=map {"angle":0,"c":1,"fingers":2,"r":0,"scale":1,"x":0,"y":0}`)
 	for _, c := range []struct {
 		doc, v, id string
-	}{{`<div id=plain>p</div>`, "0.10", "plain"}, {`<div data-on=gesture><p id=in>in</p></div>`, "0.11", "in"}} {
+	}{{`<div id=plain>p</div>`, "0.11", "plain"}, {`<div data-on=gesture><p id=in>in</p></div>`, "0.12", "in"}} {
 		h := shown(t, "g", c.doc)
 		query(h, c.v)
 		if err := h.GestureStart("g", c.id, hotty.Gesture{Fingers: 2}); !errors.Is(err, ErrNoReport) {
@@ -166,8 +166,8 @@ func TestGesture(t *testing.T) {
 // angle (SPEC §9.8).
 func TestGestureRotationByVersion(t *testing.T) {
 	for v, want := range map[string]string{
-		"0.10,0.11,0.12": `ev gestureend t=map {"c":1,"fingers":1,"r":0,"rotation":90,"scale":2}`,
-		"0.10,0.11":      `ev gestureend t=map {"angle":90,"c":1,"fingers":1,"r":0,"scale":2}`,
+		"0.11,0.12": `ev gestureend t=map {"c":1,"fingers":1,"r":0,"rotation":90,"scale":2}`,
+		"0.11":      `ev gestureend t=map {"angle":90,"c":1,"fingers":1,"r":0,"scale":2}`,
 	} {
 		h := shown(t, "g", `<div id=map data-on=gesture><p>in</p></div>`)
 		query(h, v)

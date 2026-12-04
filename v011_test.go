@@ -138,14 +138,6 @@ func TestAcksStampWhatTheProgramRead(t *testing.T) {
 	if got := a.Stamp("\x1bc" + Doc("t", "")); got != "\x1bc"+Doc("t", "", Ack(0)) {
 		t.Errorf("doc after a full reset: %q", got)
 	}
-	// A 0.10 session stamps nothing.
-	a.SetVersion("0.10")
-	if got := a.Stamp(Delta("s", nil)); got != Delta("s", nil) {
-		t.Errorf("0.10: %q", got)
-	}
-	if a.Ready() != "" {
-		t.Error("0.10 ready")
-	}
 }
 
 func TestAckOfAndWithAck(t *testing.T) {

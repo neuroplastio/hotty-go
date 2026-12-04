@@ -1206,7 +1206,7 @@ func TestDragSteps(t *testing.T) {
 
 // Steps on a click, a press, an auxclick and a contextmenu (SPEC §9,
 // Steps): the pointer's step in the element t names, where the test
-// measured it there and it has data-steps; none in a 0.10 session.
+// measured it there and it has data-steps.
 func TestPointerSteps(t *testing.T) {
 	h := New(t)
 	doc := `<i id=cv data-on="click contextmenu aux" data-steps="8 4">c</i><i id=row data-on=click data-steps=5><b>in</b></i><i id=plain data-on=click>p</i>`
@@ -1229,11 +1229,6 @@ func TestPointerSteps(t *testing.T) {
 		`ev click t=plain {"pointer":"mouse"}`,
 		`ev press t=cv {"pointer":"mouse","x":1,"y":1}`,
 		`ev click t=cv {"pointer":"mouse","x":4,"y":3}`)
-
-	query(h, "0.10")
-	sent(h)
-	_ = h.ClickStep("s", "cv", 3, 1)
-	expect(t, sent(h), `ev pointer t= {"pointer":"mouse"}`, `ev press t=cv {"pointer":"mouse"}`, `ev click t=cv {"pointer":"mouse"}`)
 }
 
 // Drop (SPEC §9.1): a host takes an element
@@ -1300,7 +1295,7 @@ func TestReplies(t *testing.T) {
 
 func TestBody(t *testing.T) {
 	r, _ := hotty.ReplyOf(hotty.Message{Control: hotty.Control{{K: "a", V: "ok"}, {K: "re", V: "q"}},
-		Payload: Body(`{"v":"0.10","scale":2.0,"cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":3}}`)})
+		Payload: Body(`{"v":"0.12","scale":2.0,"cellcss":{"w":9.0,"h":18.0},"limits":{"surfaces":3}}`)})
 	if c := r.Caps; c == nil || c.Scale != 2 || c.CellCSS.W != 9 || c.Limits["surfaces"] != 3 {
 		t.Errorf("caps %+v", c)
 	}
@@ -1778,12 +1773,12 @@ func TestContextMenu(t *testing.T) {
 	}
 }
 
-// The host speaks 0.10, 0.11 and 0.12 and answers a query in the highest version
+// The host speaks 0.11 and 0.12 and answers a query in the highest version
 // it shares with the program, compared as numbers (SPEC §4); the session
 // goes on in that version.
 func TestQueryVersions(t *testing.T) {
 	for _, c := range []struct{ v, want string }{
-		{"0.10,0.11", "0.11"}, {"0.11,0.10", "0.11"}, {"0.10", "0.10"}, {"0.11", "0.11"}, {"0.10,0.11,0.12", "0.12"}, {"0.12", "0.12"}, {"0.9", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
+		{"0.11,0.12", "0.12"}, {"0.12,0.11", "0.12"}, {"0.11", "0.11"}, {"0.12", "0.12"}, {"0.10,0.11", "0.11"}, {"0.10", ""}, {"0.9", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil))
@@ -1791,7 +1786,7 @@ func TestQueryVersions(t *testing.T) {
 		m, _ := d.Feed(oscs(h.drain())[0])
 		r, _ := hotty.ReplyOf(m)
 		switch {
-		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.10,0.11,0.12"):
+		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.11,0.12"):
 			t.Errorf("v=%s: %+v", c.v, r)
 		case c.want != "" && (!r.OK || r.Caps == nil || r.Caps.V != c.want || h.version != c.want):
 			t.Errorf("v=%s: %+v", c.v, r)
@@ -1799,7 +1794,7 @@ func TestQueryVersions(t *testing.T) {
 	}
 }
 
-// A secondary press with Alt held is the program's in both 0.10 and 0.11,
+// A secondary press with Alt held is the program's in both 0.11 and 0.12,
 // and the pointer leaves the window (SPEC §9.2); the session hears the
 // kind first, as a press with Alt is a press.
 func TestContextMenuAltByVersion(t *testing.T) {
@@ -1807,8 +1802,8 @@ func TestContextMenuAltByVersion(t *testing.T) {
 		v          string
 		alt, plain []string
 	}{
-		{"0.10,0.11", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
-		{"0.10", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
+		{"0.11,0.12", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
+		{"0.11", []string{`ev pointer t= {"pointer":"mouse"}`, `ev hover t= {"out":true}`}, []string{`ev contextmenu t=l {"c":1,"pointer":"mouse","r":0}`}},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil),
