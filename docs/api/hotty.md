@@ -1809,6 +1809,9 @@ type Gesture struct {
 	// whether the detail has them, each a pair of floats.
 	Translation, Origin       [2]float64
 	HasTranslation, HasOrigin bool
+	// To is the notch a release settled on, in a gestureend of an element
+	// with data-release's notches(scale …), as written (SPEC §9.11).
+	To string
 }
 ```
 

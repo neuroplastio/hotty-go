@@ -275,6 +275,7 @@ type gestureDetail struct {
 	Fingers  int       `msg:"fingers"`
 	Tr       []float64 `msg:"translation,omitempty"`
 	Origin   []float64 `msg:"origin,omitempty"`
+	To       string    `msg:"to,omitempty"`
 }
 
 type wheelDetail struct {

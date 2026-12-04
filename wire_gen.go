@@ -5677,6 +5677,12 @@ func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "to":
+			z.To, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "To")
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -5691,8 +5697,8 @@ func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(9)
-	var zb0001Mask uint16 /* 9 bits */
+	zb0001Len := uint32(10)
+	var zb0001Mask uint16 /* 10 bits */
 	_ = zb0001Mask
 	if z.Scale == nil {
 		zb0001Len--
@@ -5725,6 +5731,10 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Origin == nil {
 		zb0001Len--
 		zb0001Mask |= 0x100
+	}
+	if z.To == "" {
+		zb0001Len--
+		zb0001Mask |= 0x200
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -5896,6 +5906,18 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
+			// write "to"
+			err = en.Append(0xa2, 0x74, 0x6f)
+			if err != nil {
+				return
+			}
+			err = en.WriteString(z.To)
+			if err != nil {
+				err = msgp.WrapError(err, "To")
+				return
+			}
+		}
 	}
 	return
 }
@@ -5938,7 +5960,7 @@ func (z *gestureDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 8 + msgp.IntSize + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 7 + msgp.ArrayHeaderSize + (len(z.Origin) * (msgp.Float64Size))
+	s += 8 + msgp.IntSize + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 7 + msgp.ArrayHeaderSize + (len(z.Origin) * (msgp.Float64Size)) + 3 + msgp.StringPrefixSize + len(z.To)
 	return
 }
 

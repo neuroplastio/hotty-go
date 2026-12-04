@@ -359,6 +359,9 @@ type Gesture struct {
 	// whether the detail has them, each a pair of floats.
 	Translation, Origin       [2]float64
 	HasTranslation, HasOrigin bool
+	// To is the notch a release settled on, in a gestureend of an element
+	// with data-release's notches(scale …), as written (SPEC §9.11).
+	To string
 }
 
 // Wheel is a wheel over an element that takes it (SPEC §9.9): the modifier
@@ -518,6 +521,7 @@ func readDetail(e *Event) {
 			if len(d.Tr) == 2 {
 				e.Gesture.Translation, e.Gesture.HasTranslation = [2]float64(d.Tr), true
 			}
+			e.Gesture.To = d.To
 			if len(d.Origin) == 2 {
 				e.Gesture.Origin, e.Gesture.HasOrigin = [2]float64(d.Origin), true
 			}
@@ -795,6 +799,7 @@ func detailOf(e Event) []byte {
 			if g.HasTranslation {
 				gd.Tr = g.Translation[:]
 			}
+			gd.To = g.To
 			if g.HasOrigin {
 				gd.Origin = g.Origin[:]
 			}

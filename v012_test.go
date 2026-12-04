@@ -24,6 +24,8 @@ func TestFeedbackWire(t *testing.T) {
 		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{}},
 		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 2.25, Rotation: 0, Fingers: 1,
 			Translation: [2]float64{12.5, -3}, HasTranslation: true, Origin: [2]float64{140, 96.5}, HasOrigin: true}},
+		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 0.3, Fingers: 1,
+			Translation: [2]float64{4, 2}, HasTranslation: true, Origin: [2]float64{100, 50}, HasOrigin: true, To: "0.25"}},
 		{Surface: "b", Kind: EventWheel, Target: "world", Mods: ModCtrl, Wheel: &Wheel{DY: -120, Col: 4, Row: 2,
 			Offset: [2]float64{88.5, 40}, HasOffset: true}},
 		{Surface: "b", Kind: EventWheel, Target: "world", Wheel: &Wheel{DX: 3, DY: 1.5, Col: 4, Row: 2, Precise: true}},
