@@ -293,8 +293,8 @@ type wheelDetail struct {
 	Off     []float64 `msg:"offset,omitempty"`
 }
 
-// coastDetail is a coastend's: where the coast stopped.
-type coastDetail struct {
+// coastCancelDetail is a coastcancel's: where the coast stopped.
+type coastCancelDetail struct {
 	Tr []float64 `msg:"translation,omitempty"`
 }
 
@@ -339,8 +339,8 @@ type viewArea struct {
 	H *int `msg:"h,omitempty"`
 }
 
-// headingDetail is a heading's: where a release would settle.
-type headingDetail struct {
+// aimDetail is an aim's: where a release would settle.
+type aimDetail struct {
 	To string `msg:"to,omitempty"`
 }
 

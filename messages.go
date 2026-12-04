@@ -54,15 +54,15 @@ const (
 	// showed, and Event.To where its data-release settled.
 	EventWheelEnd = "wheelend"
 
-	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
-	// drag in its data-on and data-coast: Event.Translation is where it
-	// stopped, counted as a dragend's is. A coast that rests sends none.
-	EventCoastEnd = "coastend"
+	// EventCoastCancel is a coast cut short (SPEC §9.11), on an element
+	// whose data-release coasts: Event.Translation is where it stopped,
+	// counted as a dragend's is. A coast that rests sends none.
+	EventCoastCancel = "coastcancel"
 
-	// EventHeading is where a release would settle changing while an
-	// element with data-release is dragged (SPEC §9.11): Event.To is the
-	// to a release would give.
-	EventHeading = "heading"
+	// EventAim is where a release would settle changing while an element
+	// with data-release is dragged, and only then (SPEC §9.11): Event.To is
+	// the to a release would give.
+	EventAim = "aim"
 )
 
 // The kinds of pointer, as Pointer Events name them (SPEC §9), in
@@ -175,7 +175,7 @@ type Event struct {
 	// pixels (SPEC §9.1, §9.8, §9.11): in a dragend the pointer's from the
 	// press, as it was at a cut; in a gestureend the centre's from the
 	// gesturestart; in a wheelend the wheels' sum the host showed; in a
-	// coastend where the coast stopped. Nil when the detail has none.
+	// coastcancel where the coast stopped. Nil when the detail has none.
 	Translation *Vec2
 	// Velocity is how fast the pointer moved as a dragend's was let go, in
 	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
@@ -186,16 +186,16 @@ type Event struct {
 	// lays it out, before any transform (SPEC §9.8); nil when the detail
 	// has none.
 	Origin *Vec2
-	// Offset is a wheel's pointer in the element, as a WheelEvent's
-	// offsetX and offsetY: in CSS pixels from its border box's top left as
-	// the document lays it out, before any transform, for an element with
-	// data-wheel="move" (SPEC §9.11); nil when the detail has none.
+	// Offset is a wheel's pointer in the element, in CSS pixels from its
+	// border box's top left as the document lays it out, before any
+	// transform, for an element with data-wheel="move" (SPEC §9.11); nil
+	// when the detail has none.
 	Offset *Vec2
-	// To is where a release settled, in a dragend, a gestureend or a
-	// wheelend of an element with data-release, or where a dragged one is
-	// heading, in a heading: "left", "right", "up", "down" or "start" for
-	// dismiss, the notch as written for notches (SPEC §9.11). Empty when
-	// absent.
+	// To is where a release settled, in a dragend or a wheelend of an
+	// element with data-release and in a gestureend of one with data-zoom's
+	// snap, or where a dragged one would settle, in an aim: "left",
+	// "right", "up", "down" or "back" for dismiss, the snap point as
+	// written for snap (SPEC §9.11). Empty when absent.
 	To string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
@@ -519,8 +519,8 @@ func readDetail(e *Event) {
 				e.Wheel.X, e.Wheel.Y, e.Wheel.HasX, e.Wheel.HasY = stepsOf(d.X, d.Y)
 			}
 		}
-	case EventCoastEnd:
-		var d coastDetail
+	case EventCoastCancel:
+		var d coastCancelDetail
 		if decodeBody(b, &d) && pairs(d.Tr) {
 			e.Translation = vec(d.Tr)
 		}
@@ -544,8 +544,8 @@ func readDetail(e *Event) {
 				}
 			}
 		}
-	case EventHeading:
-		var d headingDetail
+	case EventAim:
+		var d aimDetail
 		if decodeBody(b, &d) {
 			e.To = d.To
 		}
@@ -818,8 +818,8 @@ func detailOf(e Event, version string) []byte {
 			return nil
 		}
 		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise, Off: vecPair(e.Offset)}
-	case EventCoastEnd:
-		d = &coastDetail{Tr: vecPair(e.Translation)}
+	case EventCoastCancel:
+		d = &coastCancelDetail{Tr: vecPair(e.Translation)}
 	case EventWheelEnd:
 		d = &wheelEndDetail{Tr: vecPair(e.Translation), To: e.To}
 	case EventPointer:
@@ -854,8 +854,8 @@ func detailOf(e Event, version string) []byte {
 			in[id] = viewArea{C: &a.Col, R: &a.Row, W: &a.W, H: &a.H}
 		}
 		d = &viewDetail{In: in, End: e.View.AtEnd}
-	case EventHeading:
-		d = &headingDetail{To: e.To}
+	case EventAim:
+		d = &aimDetail{To: e.To}
 	case EventCommand:
 		if e.Command == nil {
 			return nil

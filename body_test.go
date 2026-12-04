@@ -125,7 +125,7 @@ func TestEncodedBodiesWellFormed(t *testing.T) {
 		&dragStartDetail{}, &dragStartDetail{C: 1, R: 2, Pointer: PointerTouch, Finger: &one, Button: 1},
 		&dragEndDetail{}, &dragEndDetail{C: 1, R: 2, Finger: &one, Cut: true},
 		&dragEndDetail{C: 1, R: 2, Tr: []float64{-1.5, 2}, V: []float64{0, 0.25}, To: "left"},
-		&headingDetail{}, &headingDetail{To: "up"},
+		&aimDetail{}, &aimDetail{To: "up"}, &coastCancelDetail{}, &coastCancelDetail{Tr: []float64{-3, 0.5}},
 		&gestureStartDetail{}, &gestureStartDetail{C: &one, R: &one, X: &one, Fingers: 2, Mods: ModCtrl, Pointer: PointerTouch},
 		&gestureDetail{}, &gestureDetail{Scale: &scale, Rotation: &scale, C: &one, R: &one, Y: &one, Fingers: 3},
 		&wheelDetail{}, &wheelDetail{DX: 1.5, DY: -2, C: &one, R: &one, X: &one, Mods: ModCtrl, Pointer: PointerMouse, Precise: true},

@@ -320,7 +320,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastEnd"></a><a id="EventHeading"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a>
 
 ```go
 const (
@@ -366,15 +366,15 @@ const (
 	// showed, and Event.To where its data-release settled.
 	EventWheelEnd = "wheelend"
 
-	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
-	// drag in its data-on and data-coast: Event.Translation is where it
-	// stopped, counted as a dragend's is. A coast that rests sends none.
-	EventCoastEnd = "coastend"
+	// EventCoastCancel is a coast cut short (SPEC §9.11), on an element
+	// whose data-release coasts: Event.Translation is where it stopped,
+	// counted as a dragend's is. A coast that rests sends none.
+	EventCoastCancel = "coastcancel"
 
-	// EventHeading is where a release would settle changing while an
-	// element with data-release is dragged (SPEC §9.11): Event.To is the
-	// to a release would give.
-	EventHeading = "heading"
+	// EventAim is where a release would settle changing while an element
+	// with data-release is dragged, and only then (SPEC §9.11): Event.To is
+	// the to a release would give.
+	EventAim = "aim"
 )
 ```
 
@@ -1648,7 +1648,7 @@ type Event struct {
 	// pixels (SPEC §9.1, §9.8, §9.11): in a dragend the pointer's from the
 	// press, as it was at a cut; in a gestureend the centre's from the
 	// gesturestart; in a wheelend the wheels' sum the host showed; in a
-	// coastend where the coast stopped. Nil when the detail has none.
+	// coastcancel where the coast stopped. Nil when the detail has none.
 	Translation *Vec2
 	// Velocity is how fast the pointer moved as a dragend's was let go, in
 	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
@@ -1659,16 +1659,16 @@ type Event struct {
 	// lays it out, before any transform (SPEC §9.8); nil when the detail
 	// has none.
 	Origin *Vec2
-	// Offset is a wheel's pointer in the element, as a WheelEvent's
-	// offsetX and offsetY: in CSS pixels from its border box's top left as
-	// the document lays it out, before any transform, for an element with
-	// data-wheel="move" (SPEC §9.11); nil when the detail has none.
+	// Offset is a wheel's pointer in the element, in CSS pixels from its
+	// border box's top left as the document lays it out, before any
+	// transform, for an element with data-wheel="move" (SPEC §9.11); nil
+	// when the detail has none.
 	Offset *Vec2
-	// To is where a release settled, in a dragend, a gestureend or a
-	// wheelend of an element with data-release, or where a dragged one is
-	// heading, in a heading: "left", "right", "up", "down" or "start" for
-	// dismiss, the notch as written for notches (SPEC §9.11). Empty when
-	// absent.
+	// To is where a release settled, in a dragend or a wheelend of an
+	// element with data-release and in a gestureend of one with data-zoom's
+	// snap, or where a dragged one would settle, in an aim: "left",
+	// "right", "up", "down" or "back" for dismiss, the snap point as
+	// written for snap (SPEC §9.11). Empty when absent.
 	To string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area

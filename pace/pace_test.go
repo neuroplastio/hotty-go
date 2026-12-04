@@ -732,21 +732,21 @@ func TestAPointCountsFromThePressAndAnAxisWithoutStepsIsZero(t *testing.T) {
 	}
 }
 
-func TestAHeadingIsHeldAsTheLastAndADragendIsNot(t *testing.T) {
+func TestAnAimIsHeldAsTheLastAndADragendIsNot(t *testing.T) {
 	var p Pacer
 	placed(t, &p, "s", hotty.On)
-	heading := func(to string) hotty.Event {
-		return hotty.Event{Surface: "s", Kind: hotty.EventHeading, Target: "a", To: to}
+	aim := func(to string) hotty.Event {
+		return hotty.Event{Surface: "s", Kind: hotty.EventAim, Target: "a", To: to}
 	}
 	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
-	out := p.Pace(t0.Add(ms(1)), []hotty.Event{heading("left"), heading("right")}, nil, Meta{})
+	out := p.Pace(t0.Add(ms(1)), []hotty.Event{aim("left"), aim("right")}, nil, Meta{})
 	if len(out) != 0 {
 		t.Fatal(kinds(out))
 	}
 	end := drag("s", "a", 2)
 	end.Kind = hotty.EventDragEnd
 	out = p.Pace(t0.Add(ms(2)), []hotty.Event{end}, nil, Meta{})
-	if kinds(out) != "heading:a dragend:a " || wire(t, out[0]).To != "right" {
+	if kinds(out) != "aim:a dragend:a " || wire(t, out[0]).To != "right" {
 		t.Fatal(kinds(out))
 	}
 }
@@ -771,7 +771,7 @@ func TestAPreciseDragendKeepsItsRelease(t *testing.T) {
 	}
 }
 
-func TestACoastendIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
+func TestACoastcancelIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
 	var p Pacer
 	placed(t, &p, "s", hotty.On)
 	at := func(dx, x float64) hotty.Event {
@@ -783,9 +783,9 @@ func TestACoastendIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
 	if out := p.Pace(t0.Add(ms(1)), []hotty.Event{at(1, 10), at(2, 30)}, nil, Meta{}); len(out) != 0 {
 		t.Fatal(kinds(out))
 	}
-	coast := hotty.Event{Surface: "s", Kind: hotty.EventCoastEnd, Target: "w", Translation: &hotty.Vec2{X: -80, Y: 4}}
+	coast := hotty.Event{Surface: "s", Kind: hotty.EventCoastCancel, Target: "w", Translation: &hotty.Vec2{X: -80, Y: 4}}
 	out := p.Pace(t0.Add(ms(2)), []hotty.Event{coast}, nil, Meta{})
-	if kinds(out) != "wheel:w coastend:w " {
+	if kinds(out) != "wheel:w coastcancel:w " {
 		t.Fatal(kinds(out))
 	}
 	if w := wire(t, out[0]); w.Wheel.DX != 3 || *w.Offset != (hotty.Vec2{X: 30, Y: 20}) {

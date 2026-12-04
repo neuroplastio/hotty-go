@@ -8,7 +8,7 @@ import (
 
 // 0.12's wire: a dragend's translation, velocity and to, a gesture's
 // rotation, a gestureend's translation, origin and to, a wheel's offset,
-// a wheelend, a coastend and a heading go out and come back as they were.
+// a wheelend, a coastcancel and an aim go out and come back as they were.
 func TestFeedbackWire(t *testing.T) {
 	for _, e := range []Event{
 		{Surface: "b", Kind: EventDragEnd, Target: "card", Drag: &Drag{Col: 3, Row: 4},
@@ -18,10 +18,10 @@ func TestFeedbackWire(t *testing.T) {
 		{Surface: "b", Kind: EventDragEnd, Target: "pen", Drag: &Drag{Col: 2, Row: 2, X: 13, Y: 9, HasX: true, HasY: true,
 			Points: []Point{{13, 9, 5}}}, Translation: &Vec2{4, 2.5}, Velocity: &Vec2{0.5, 0.25}},
 		{Surface: "b", Kind: EventGesture, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Rotation: -22.5, Fingers: 2}},
-		{Surface: "b", Kind: EventHeading, Target: "card", To: "right"},
-		{Surface: "b", Kind: EventHeading, Target: "card"},
-		{Surface: "b", Kind: EventCoastEnd, Target: "world", Translation: &Vec2{-310.25, 42}},
-		{Surface: "b", Kind: EventCoastEnd, Target: "world"},
+		{Surface: "b", Kind: EventAim, Target: "card", To: "right"},
+		{Surface: "b", Kind: EventAim, Target: "card"},
+		{Surface: "b", Kind: EventCoastCancel, Target: "world", Translation: &Vec2{-310.25, 42}},
+		{Surface: "b", Kind: EventCoastCancel, Target: "world"},
 		{Surface: "b", Kind: EventWheelEnd, Target: "sheet", Translation: &Vec2{0, -240.5}, To: "full"},
 		{Surface: "b", Kind: EventWheelEnd, Target: "sheet", Translation: &Vec2{12, 0}},
 		{Surface: "b", Kind: EventWheelEnd, Target: "sheet"},
@@ -67,14 +67,14 @@ func TestFeedbackDetails(t *testing.T) {
 			t.Errorf("%s: %+v", detail, g)
 		}
 	}
-	if e := ev("heading", "card", `{"to":"up"}`); e.To != "up" {
-		t.Errorf("a heading: %+v", e)
+	if e := ev("aim", "card", `{"to":"up"}`); e.To != "up" {
+		t.Errorf("an aim: %+v", e)
 	}
-	if e := ev("coastend", "world", `{"translation":[-12.5,300.0]}`); e.Translation == nil || *e.Translation != (Vec2{-12.5, 300}) || e.Drag != nil {
-		t.Errorf("a coastend: %+v", e)
+	if e := ev("coastcancel", "world", `{"translation":[-12.5,300.0]}`); e.Translation == nil || *e.Translation != (Vec2{-12.5, 300}) || e.Drag != nil {
+		t.Errorf("a coastcancel: %+v", e)
 	}
-	if e := ev("coastend", "world", `{"translation":[1.5]}`); e.Translation != nil {
-		t.Errorf("a coastend with a short pair: %+v", e)
+	if e := ev("coastcancel", "world", `{"translation":[1.5]}`); e.Translation != nil {
+		t.Errorf("a coastcancel with a short pair: %+v", e)
 	}
 	if e := ev("wheelend", "sheet", `{"translation":[0.0,-96.5],"to":"half"}`); e.Translation == nil || *e.Translation != (Vec2{0, -96.5}) || e.To != "half" {
 		t.Errorf("a wheelend: %+v", e)

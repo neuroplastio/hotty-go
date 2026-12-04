@@ -1,7 +1,7 @@
 // Package pace paces a surface's frequent events by the program's answers,
 // as a host does for a surface placed with pace=1 (SPEC §9.10). While a
 // surface has its window of rounds out, its next drag, move, wheel,
-// gesture, hover, caret, view, fit, input and heading are held, and
+// gesture, hover, caret, view, fit, input and aim are held, and
 // merged, until a command to the surface carries an ack that covers a
 // round (a=ready when nothing changed). The terminal's stream, the events
 // with no surface, is paced the same way after an a=edit with pace=1: its
@@ -47,7 +47,7 @@ const DefaultFrame = time.Second / 60
 var held = [...]string{
 	hotty.EventDrag, hotty.EventMove, hotty.EventWheel, hotty.EventGesture,
 	hotty.EventHover, hotty.EventCaret, hotty.EventView, hotty.EventFit,
-	hotty.EventInput, hotty.EventHeading,
+	hotty.EventInput, hotty.EventAim,
 }
 
 // isHeld reports whether e is of a held kind: on a surface, one of held;
