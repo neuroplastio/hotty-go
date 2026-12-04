@@ -21,14 +21,6 @@ func native() *Session {
 	return h
 }
 
-// native11 is a Session with a 0.11 host, whose commands carry ack.
-func native11() *Session {
-	h := New()
-	h.Mode, h.Caps = Native, hotty.Caps{V: "0.11"}
-	h.answered()
-	return h
-}
-
 func flushed(h *Session) string {
 	s := strings.Join(h.out, "")
 	h.out = h.out[:0]

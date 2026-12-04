@@ -418,10 +418,10 @@ func TestFlush(t *testing.T) {
 	}
 	s.Send(hotty.SetText("a", "t", "1"), hotty.SetText("a", "t", "2"))
 	cmd := s.Flush()
-	want := hotty.SetText("a", "t", "1") + hotty.SetText("a", "t", "2")
-	if s.Sent != len(want) {
-		t.Errorf("Sent %d, want %d", s.Sent, len(want))
+	if sent := hotty.SetText("a", "t", "1") + hotty.SetText("a", "t", "2"); s.Sent != len(sent) {
+		t.Errorf("Sent %d, want %d", s.Sent, len(sent))
 	}
+	want := hotty.SetText("a", "t", "1", hotty.Ack(0)) + hotty.SetText("a", "t", "2", hotty.Ack(0))
 	if s.Flush() != nil {
 		t.Error("Flush twice")
 	}
@@ -439,7 +439,7 @@ func TestFlushKeepsTheOrderWhicheverRunsFirst(t *testing.T) {
 	s.Send(hotty.SetText("a", "t", "2"))
 	second := s.Flush()
 	raw, ok := second().(tea.RawMsg)
-	if want := hotty.SetText("a", "t", "1") + hotty.SetText("a", "t", "2"); !ok || raw.Msg != want {
+	if want := hotty.SetText("a", "t", "1", hotty.Ack(0)) + hotty.SetText("a", "t", "2", hotty.Ack(0)); !ok || raw.Msg != want {
 		t.Fatalf("the later command wrote %#v, want both deltas in order", second())
 	}
 	if msg := first(); msg != nil {
@@ -472,7 +472,7 @@ func TestClose(t *testing.T) {
 	s.Layout([]Surface{card("a", 2), kept})
 	flushed(s)
 	cmd := s.Close()
-	if raw, ok := cmd().(tea.RawMsg); !ok || raw.Msg != hotty.Del("a")+hotty.Del("k") || s.Has("a") || s.Has("k") {
+	if raw, ok := cmd().(tea.RawMsg); !ok || raw.Msg != hotty.Del("a", hotty.Ack(0))+hotty.Del("k", hotty.Ack(0)) || s.Has("a") || s.Has("k") {
 		t.Fatalf("Close: %#v", cmd())
 	}
 	s.Layout([]Surface{card("a", 2)})
@@ -631,7 +631,7 @@ func TestPointerEventsAreKept(t *testing.T) {
 // counted, every command written carries the count, and a read that sent
 // the surface nothing is answered with Ready (SPEC §9.10).
 func TestAPacedSurfaceIsAnswered(t *testing.T) {
-	s := native11()
+	s := native()
 	c := card("a", 0)
 	c.Pace = true
 	s.Layout([]Surface{c})

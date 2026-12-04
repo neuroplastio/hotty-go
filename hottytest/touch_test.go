@@ -55,7 +55,7 @@ func TestFingers(t *testing.T) {
 	}
 	expect(t, sent(h), `ev pointer t= {"pointer":"touch"}`,
 		`ev press t=fa {"pointer":"touch"}`, `ev dragstart t=fa {"c":1,"finger":0,"pointer":"touch","r":0}`,
-		`ev press t=fb {"pointer":"touch"}`, `ev dragstart t=fb {"c":5,"finger":1,"pointer":"touch","r":1,"y":4}`)
+		`ev press t=fb {"pointer":"touch","y":4}`, `ev dragstart t=fb {"c":5,"finger":1,"pointer":"touch","r":1,"y":4}`)
 	h.UsePointer(hotty.PointerTouch)
 	_ = h.Click("m", "fire")
 	expect(t, sent(h), `ev press t=fire {"pointer":"touch"}`, "ev focus t=fire", `ev click t=fire {"pointer":"touch"}`)
