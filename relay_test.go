@@ -116,12 +116,13 @@ func TestHostReplies(t *testing.T) {
 }
 
 func TestReplyQuery(t *testing.T) {
-	if got := Versions(); !slices.Equal(got, []string{"0.10", "0.11"}) || got[len(got)-1] != Version {
+	if got := Versions(); !slices.Equal(got, []string{"0.10", "0.11", "0.12"}) || got[len(got)-1] != Version {
 		t.Errorf("Versions = %v, Version %q", got, Version)
 	}
 	caps := Caps{V: Version, Host: "h"}
 	for v, want := range map[string]string{
-		"0.10,0.11": "0.11", "0.11,0.10": "0.11", "0.10": "0.10", "0.11": "0.11",
+		"0.10,0.11": "0.11", "0.11,0.10": "0.11", "0.10": "0.10", "0.11": "0.11", "0.12": "0.12",
+		"0.10,0.11,0.12": "0.12", "0.12,0.10": "0.12", "0.11,0.12,99.0": "0.12",
 		"0.5,0.10": "0.10", "99.0,0.10": "0.10", "0.11,99.0": "0.11", "0.5,0.11": "0.11",
 		"": "", "0.5": "", "0.9": "", "99.0": "", "0.100": "", "00.10": "", "0.10.0": "", "0.1": "", "0.011": "",
 	} {
@@ -141,7 +142,7 @@ func TestReplyQuery(t *testing.T) {
 			t.Errorf("v=%q: %+v", v, r)
 		case want != "" && (!r.OK || r.Caps == nil || r.Caps.V != want || r.Caps.Host != "h"):
 			t.Errorf("v=%q: %+v", v, r)
-		case want == "" && (r.OK || r.Code != EVERSION || r.Detail != "0.10,0.11"):
+		case want == "" && (r.OK || r.Code != EVERSION || r.Detail != "0.10,0.11,0.12"):
 			t.Errorf("v=%q: %+v", v, r)
 		}
 	}

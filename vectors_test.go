@@ -28,7 +28,7 @@ var features = map[string]bool{
 	"decode.unterminated": true,
 	"scanner.da1":         true,
 	"graphemes":           true,
-	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.11 (SPEC §15)
+	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.12 (SPEC §15)
 }
 
 // unspoken are the vectors of a wire this package no longer reads, by the
@@ -58,14 +58,15 @@ func applies(t *testing.T, requires []string) {
 
 // sdkVectors reads the vectors' SDK sections.
 func sdkVectors(t *testing.T) (v struct {
-	Build  []buildVector  `json:"build"`
-	Encode []encodeVector `json:"encode"`
-	Decode []decodeVector `json:"decode"`
-	Scan   []scanVector   `json:"scan"`
-	Detect []detectVector `json:"detect"`
-	Keys   []keysVector   `json:"keys"`
-	Keymap []keymapVector `json:"keymap"`
-	Pace   []paceVector   `json:"pace"`
+	Version string         `json:"version"`
+	Build   []buildVector  `json:"build"`
+	Encode  []encodeVector `json:"encode"`
+	Decode  []decodeVector `json:"decode"`
+	Scan    []scanVector   `json:"scan"`
+	Detect  []detectVector `json:"detect"`
+	Keys    []keysVector   `json:"keys"`
+	Keymap  []keymapVector `json:"keymap"`
+	Pace    []paceVector   `json:"pace"`
 }) {
 	t.Helper()
 	data, err := os.ReadFile(vectorsFile)
@@ -99,12 +100,18 @@ type segment struct {
 }
 
 func TestBuildVectors(t *testing.T) {
-	for _, v := range sdkVectors(t).Build {
+	vectors := sdkVectors(t)
+	for _, v := range vectors.Build {
 		t.Run(v.Name, func(t *testing.T) {
 			applies(t, v.Requires)
 			for _, s := range v.Out {
 				if s.Cmd != nil && s.Cmd.Control == nil {
 					s.Cmd.Control = map[string]string{}
+				}
+				if s.Cmd != nil && s.Cmd.Control["a"] == "q" {
+					if q, ok := s.Cmd.Control["v"]; ok {
+						s.Cmd.Control["v"] = queried(vectors.Version, q)
+					}
 				}
 				if s.Cmd != nil && s.Cmd.PayloadB64 != "" {
 					b, err := base64.StdEncoding.DecodeString(s.Cmd.PayloadB64)
@@ -125,6 +132,17 @@ func TestBuildVectors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// queried is the v this package's query writes where vectors of version
+// vv want v: the versions it speaks, when v lists those up to vv, as an
+// older SDK's query did.
+func queried(vv, v string) string {
+	all := Versions()
+	if i := slices.Index(all, vv); i >= 0 && v == strings.Join(all[:i+1], ",") {
+		return strings.Join(all, ",")
+	}
+	return v
 }
 
 // build calls the builder a vector names, with its arguments, and its

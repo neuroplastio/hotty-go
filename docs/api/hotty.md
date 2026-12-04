@@ -288,8 +288,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.10 as well: Versions.
-	Version = "0.11"
+	// speaks 0.10 and 0.11 as well: Versions.
+	Version = "0.12"
 )
 ```
 
@@ -938,7 +938,7 @@ ValidName reports whether s is a surface name a host accepts: 1 to 64 of A–Z, 
 func Versions() []string
 ```
 
-Versions are the protocol versions this package speaks, oldest first: 0.9 and 0.10 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.10 is after 0.9.
+Versions are the protocol versions this package speaks, oldest first: 0.10, 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.10 is after 0.9.
 
 ## <a id="WithdrawLate"></a>func WithdrawLate
 

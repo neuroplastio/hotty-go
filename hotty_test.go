@@ -302,7 +302,7 @@ func TestPlaceAtKeepsTheCursor(t *testing.T) {
 }
 
 func TestQuery(t *testing.T) {
-	if got, want := Query(7), "\x1b]7279;a=q:n=7:v=0.10,0.11\x1b\\\x1b[c"; got != want {
+	if got, want := Query(7), "\x1b]7279;a=q:n=7:v=0.10,0.11,0.12\x1b\\\x1b[c"; got != want {
 		t.Errorf("Query = %q, want %q", got, want)
 	}
 }
@@ -896,8 +896,8 @@ func TestWireVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.Version != Version {
-		t.Errorf("the vectors are for %s, this package for %s", v.Version, Version)
+	if !slices.Contains(Versions(), v.Version) {
+		t.Errorf("the vectors are for %s, which this package does not speak", v.Version)
 	}
 	for _, w := range v.Wire {
 		t.Run(w.Name, func(t *testing.T) {

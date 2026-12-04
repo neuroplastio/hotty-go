@@ -60,8 +60,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.10 as well: Versions.
-	Version = "0.11"
+	// speaks 0.10 and 0.11 as well: Versions.
+	Version = "0.12"
 
 	prefix = "\x1b]" + Number + ";"
 	st     = "\x1b\\"
@@ -403,9 +403,9 @@ func SurfaceName(s string) string {
 	return b.String()
 }
 
-// Versions are the protocol versions this package speaks, oldest first: 0.9
-// and 0.10 (SPEC §4, §15). Its query lists them, a Detector takes a host that
+// Versions are the protocol versions this package speaks, oldest first:
+// 0.10, 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that
 // answers in any of them, and ReplyQuery answers a program in the highest one
 // the program and this package share. Version is the last: versions compare
 // as numbers, so 0.10 is after 0.9.
-func Versions() []string { return []string{"0.10", Version} }
+func Versions() []string { return []string{"0.10", "0.11", Version} }

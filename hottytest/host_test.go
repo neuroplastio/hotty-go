@@ -1778,12 +1778,12 @@ func TestContextMenu(t *testing.T) {
 	}
 }
 
-// The host speaks 0.9 and 0.10 and answers a query in the highest version
+// The host speaks 0.10, 0.11 and 0.12 and answers a query in the highest version
 // it shares with the program, compared as numbers (SPEC §4); the session
 // goes on in that version.
 func TestQueryVersions(t *testing.T) {
 	for _, c := range []struct{ v, want string }{
-		{"0.10,0.11", "0.11"}, {"0.11,0.10", "0.11"}, {"0.10", "0.10"}, {"0.11", "0.11"}, {"0.9", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
+		{"0.10,0.11", "0.11"}, {"0.11,0.10", "0.11"}, {"0.10", "0.10"}, {"0.11", "0.11"}, {"0.10,0.11,0.12", "0.12"}, {"0.12", "0.12"}, {"0.9", ""}, {"0.5", ""}, {"0.1", ""}, {"99.0", ""},
 	} {
 		h := New(t)
 		send(h, hotty.Encode(hotty.Control{{K: "a", V: "q"}, {K: "n", V: "1"}, {K: "v", V: c.v}}, nil))
@@ -1791,7 +1791,7 @@ func TestQueryVersions(t *testing.T) {
 		m, _ := d.Feed(oscs(h.drain())[0])
 		r, _ := hotty.ReplyOf(m)
 		switch {
-		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.10,0.11"):
+		case c.want == "" && (r.OK || r.Code != hotty.EVERSION || r.Detail != "0.10,0.11,0.12"):
 			t.Errorf("v=%s: %+v", c.v, r)
 		case c.want != "" && (!r.OK || r.Caps == nil || r.Caps.V != c.want || h.version != c.want):
 			t.Errorf("v=%s: %+v", c.v, r)

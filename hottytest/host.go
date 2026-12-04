@@ -14,11 +14,11 @@
 // command as SPEC §3.6 has hosts do. It passes the hotty conformance
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
-// features it lacks. It speaks 0.11 and 0.10 (HOST.md §5): a 0.10 session
-// is paced not at all, and hears no move, no step on a click, a press, an
-// auxclick or a contextmenu, no point of a drag and no times on a command.
-// It lays nothing out and draws no pixels: a placement with auto rows gets an estimate
-// (AutoRows), nothing in it scrolls, and a test says where in an element a
+// features it lacks. It speaks 0.12, 0.11 and 0.10 (HOST.md §5): a 0.10
+// session is paced not at all, and hears no move, no step on a click, a
+// press, an auxclick or a contextmenu, no point of a drag and no times on a
+// command. It lays nothing out and draws no pixels: a placement with auto
+// rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a
 // pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change
 // that invalidates the focused element keeps the surface keyboard on the
 // body, committing a user edit if the control is still in the document.
@@ -722,8 +722,8 @@ func (h *Host) write(enc string) {
 	h.in.write(enc)
 }
 
-// paces reports whether the session paces: a 0.11 one.
-func (h *Host) paces() bool { return h.version == "" || h.version == hotty.Version }
+// paces reports whether the session paces: one of 0.11 or later.
+func (h *Host) paces() bool { return h.version != "0.10" }
 
 // flushHeld sends what the pacer holds, before anything else the host
 // writes to the program's input: a key's bytes, a reply (SPEC §9.10).
