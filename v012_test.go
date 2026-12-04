@@ -2,6 +2,7 @@ package hotty
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -40,8 +41,8 @@ func TestFeedbackWire(t *testing.T) {
 }
 
 // A dragend from a 0.11 host has no translation or velocity, and one
-// whose pair is not two floats is read without it; a gesture's angle is
-// not its rotation.
+// whose pair is not two floats is read without it; a gesture's angle,
+// from a host before 0.12, is its rotation, and rotation wins over it.
 func TestFeedbackDetails(t *testing.T) {
 	old, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "dragend"}, {"t", "c"}}, `{"c":1,"r":2}`))
 	if d := old.Drag; d == nil || d.HasTranslation || d.HasVelocity || d.To != "" {
@@ -56,8 +57,12 @@ func TestFeedbackDetails(t *testing.T) {
 		t.Errorf("a dragend with translation, velocity and to: %+v", both.Drag)
 	}
 	g, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "gesture"}, {"t", "m"}}, `{"c":1,"r":1,"angle":30.0,"fingers":2}`))
-	if g.Gesture == nil || g.Gesture.Rotation != 0 {
+	if g.Gesture == nil || g.Gesture.Rotation != 30 {
 		t.Errorf("a gesture's angle: %+v", g.Gesture)
+	}
+	g, _ = EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "gesture"}, {"t", "m"}}, `{"c":1,"r":1,"rotation":-15.0,"angle":30.0,"fingers":2}`))
+	if g.Gesture == nil || g.Gesture.Rotation != -15 {
+		t.Errorf("a gesture's rotation and angle: %+v", g.Gesture)
 	}
 	r, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "gesture"}, {"t", "m"}}, `{"c":1,"r":1,"rotation":30.0,"fingers":2}`))
 	if r.Gesture == nil || r.Gesture.Rotation != 30 {
@@ -109,5 +114,30 @@ func TestCanvasDetails(t *testing.T) {
 	w = ev("wheel", "world", `{"dx":0.0,"dy":-100.0,"c":3,"r":2,"precise":false,"offset":[33.5]}`)
 	if d := w.Wheel; d == nil || d.HasOffset {
 		t.Errorf("a wheel with a short offset: %+v", w.Wheel)
+	}
+}
+
+// A gesture goes with angle in a session before 0.12 and with rotation in
+// one of 0.12, and reads back the same; a Detail goes as it came.
+func TestEncodeEventForVersion(t *testing.T) {
+	e := Event{Surface: "b", Kind: EventGestureEnd, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Rotation: -22.5, Fingers: 1}}
+	for v, key := range map[string]string{"0.10": "angle", "0.11": "angle", "0.12": "rotation", "": "rotation"} {
+		enc := EncodeEventFor(e, v)
+		m := decodeOne(t, enc)
+		fields := rawFields(m.Payload)
+		if !slices.ContainsFunc(fields, func(f rawField) bool { return f.key == key }) ||
+			slices.ContainsFunc(fields, func(f rawField) bool { return f.key != key && (f.key == "angle" || f.key == "rotation") }) {
+			t.Errorf("v=%q: %v, want %s", v, fields, key)
+		}
+		got, _ := EventOf(m)
+		if got.Detail = nil; !reflect.DeepEqual(got, e) {
+			t.Errorf("v=%q: got %+v", v, got)
+		}
+		if got, _ := EventOf(m); EncodeEventFor(got, "0.12") != enc {
+			t.Errorf("v=%q: a Detail is written again", v)
+		}
+	}
+	if EncodeEvent(e) != EncodeEventFor(e, Version) {
+		t.Error("EncodeEvent is not EncodeEventFor in Version")
 	}
 }

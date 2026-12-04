@@ -130,8 +130,8 @@ func TestGesture(t *testing.T) {
 	_ = h.GestureChange(hotty.Gesture{Col: 6, Row: 1, Y: 1, Scale: 1.5, Rotation: -22.5, Fingers: 3})
 	_ = h.GestureChange(hotty.Gesture{Col: 6, Row: 1, Y: 1, Scale: 1.5, Rotation: -22.5, Fingers: 3})
 	_ = h.GestureEnd(hotty.Gesture{Col: 6, Row: 1, Scale: 0.5, Rotation: 540, Fingers: 2})
-	expect(t, sent(h), `ev gesture t=map {"c":6,"fingers":3,"r":1,"rotation":-22.5,"scale":1.5,"x":0,"y":1}`,
-		`ev gestureend t=map {"c":6,"fingers":2,"r":1,"rotation":540,"scale":0.5,"x":0,"y":0}`)
+	expect(t, sent(h), `ev gesture t=map {"angle":-22.5,"c":6,"fingers":3,"r":1,"scale":1.5,"x":0,"y":1}`,
+		`ev gestureend t=map {"angle":540,"c":6,"fingers":2,"r":1,"scale":0.5,"x":0,"y":0}`)
 	if err := h.GestureChange(hotty.Gesture{}); !errors.Is(err, ErrNoDrag) {
 		t.Errorf("a change with no gesture: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestGesture(t *testing.T) {
 	_ = h.GestureStart("g", "map", hotty.Gesture{Col: 1, Row: 0, Fingers: 2})
 	send(h, hotty.Doc("g", `<p>new</p>`))
 	expect(t, sent(h), `ev pointer t= {"pointer":"mouse"}`, `ev gesturestart t=map {"c":1,"fingers":2,"pointer":"mouse","r":0,"x":0,"y":0}`,
-		`ev gestureend t=map {"c":1,"fingers":2,"r":0,"rotation":0,"scale":1,"x":0,"y":0}`)
+		`ev gestureend t=map {"angle":0,"c":1,"fingers":2,"r":0,"scale":1,"x":0,"y":0}`)
 	for _, c := range []struct {
 		doc, v, id string
 	}{{`<div id=plain>p</div>`, "0.10", "plain"}, {`<div data-on=gesture><p id=in>in</p></div>`, "0.11", "in"}} {
@@ -159,6 +159,24 @@ func TestGesture(t *testing.T) {
 		if err := h.GestureStart("g", c.id, hotty.Gesture{}); !errors.Is(err, ErrDetached) {
 			t.Errorf("detached: %v", err)
 		}
+	}
+}
+
+// A 0.12 session hears a gesture's turn as rotation, an older one as
+// angle (SPEC §9.8).
+func TestGestureRotationByVersion(t *testing.T) {
+	for v, want := range map[string]string{
+		"0.10,0.11,0.12": `ev gestureend t=map {"c":1,"fingers":1,"r":0,"rotation":90,"scale":2}`,
+		"0.10,0.11":      `ev gestureend t=map {"angle":90,"c":1,"fingers":1,"r":0,"scale":2}`,
+	} {
+		h := shown(t, "g", `<div id=map data-on=gesture><p>in</p></div>`)
+		query(h, v)
+		if err := h.GestureStart("g", "map", hotty.Gesture{Col: 1, Fingers: 2}); err != nil {
+			t.Fatal(err)
+		}
+		sent(h)
+		_ = h.GestureEnd(hotty.Gesture{Col: 1, Scale: 2, Rotation: 90, Fingers: 1})
+		expect(t, sent(h), want)
 	}
 }
 

@@ -258,7 +258,7 @@ func (gs *gesture) place(g hotty.Gesture) hotty.Gesture {
 }
 
 func (h *Host) sendGesture(gs *gesture, kind string, g hotty.Gesture) {
-	h.send(hotty.EncodeEvent(hotty.Event{Surface: gs.s.name, Target: gs.id, Kind: kind, Gesture: &g}))
+	h.send(hotty.EncodeEventFor(hotty.Event{Surface: gs.s.name, Target: gs.id, Kind: kind, Gesture: &g}, h.version))
 }
 
 // placeSteps are the steps x and y within counts n, each with whether it

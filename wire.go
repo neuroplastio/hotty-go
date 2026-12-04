@@ -264,10 +264,12 @@ type gestureStartDetail struct {
 
 // gestureDetail is a gesture's and a gestureend's: Scale and Rotation are
 // nil when absent, which reads as 1 and 0, the transform at the start;
-// a gestureend also has the centre's translation and origin.
+// a gestureend also has the centre's translation and origin. A host
+// before 0.12 sends the rotation as angle.
 type gestureDetail struct {
 	Scale    *float64  `msg:"scale,omitempty"`
 	Rotation *float64  `msg:"rotation,omitempty"`
+	Angle    *float64  `msg:"angle,omitempty"`
 	C        *int      `msg:"c,omitempty"`
 	R        *int      `msg:"r,omitempty"`
 	X        *int      `msg:"x,omitempty"`

@@ -5553,6 +5553,24 @@ func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "angle":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Angle")
+					return
+				}
+				z.Angle = nil
+			} else {
+				if z.Angle == nil {
+					z.Angle = new(float64)
+				}
+				*z.Angle, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Angle")
+					return
+				}
+			}
 		case "c":
 			if dc.IsNil() {
 				err = dc.ReadNil()
@@ -5697,8 +5715,8 @@ func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(10)
-	var zb0001Mask uint16 /* 10 bits */
+	zb0001Len := uint32(11)
+	var zb0001Mask uint16 /* 11 bits */
 	_ = zb0001Mask
 	if z.Scale == nil {
 		zb0001Len--
@@ -5708,33 +5726,37 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 		zb0001Len--
 		zb0001Mask |= 0x2
 	}
-	if z.C == nil {
+	if z.Angle == nil {
 		zb0001Len--
 		zb0001Mask |= 0x4
 	}
-	if z.R == nil {
+	if z.C == nil {
 		zb0001Len--
 		zb0001Mask |= 0x8
 	}
-	if z.X == nil {
+	if z.R == nil {
 		zb0001Len--
 		zb0001Mask |= 0x10
 	}
-	if z.Y == nil {
+	if z.X == nil {
 		zb0001Len--
 		zb0001Mask |= 0x20
 	}
-	if z.Tr == nil {
+	if z.Y == nil {
 		zb0001Len--
-		zb0001Mask |= 0x80
+		zb0001Mask |= 0x40
 	}
-	if z.Origin == nil {
+	if z.Tr == nil {
 		zb0001Len--
 		zb0001Mask |= 0x100
 	}
-	if z.To == "" {
+	if z.Origin == nil {
 		zb0001Len--
 		zb0001Mask |= 0x200
+	}
+	if z.To == "" {
+		zb0001Len--
+		zb0001Mask |= 0x400
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -5783,6 +5805,25 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			}
 		}
 		if (zb0001Mask & 0x4) == 0 { // if not omitted
+			// write "angle"
+			err = en.Append(0xa5, 0x61, 0x6e, 0x67, 0x6c, 0x65)
+			if err != nil {
+				return
+			}
+			if z.Angle == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				err = en.WriteFloat64(*z.Angle)
+				if err != nil {
+					err = msgp.WrapError(err, "Angle")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x8) == 0 { // if not omitted
 			// write "c"
 			err = en.Append(0xa1, 0x63)
 			if err != nil {
@@ -5801,7 +5842,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x8) == 0 { // if not omitted
+		if (zb0001Mask & 0x10) == 0 { // if not omitted
 			// write "r"
 			err = en.Append(0xa1, 0x72)
 			if err != nil {
@@ -5820,7 +5861,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x10) == 0 { // if not omitted
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
 			// write "x"
 			err = en.Append(0xa1, 0x78)
 			if err != nil {
@@ -5839,7 +5880,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x20) == 0 { // if not omitted
+		if (zb0001Mask & 0x40) == 0 { // if not omitted
 			// write "y"
 			err = en.Append(0xa1, 0x79)
 			if err != nil {
@@ -5868,7 +5909,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			err = msgp.WrapError(err, "Fingers")
 			return
 		}
-		if (zb0001Mask & 0x80) == 0 { // if not omitted
+		if (zb0001Mask & 0x100) == 0 { // if not omitted
 			// write "translation"
 			err = en.Append(0xab, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x6c, 0x61, 0x74, 0x69, 0x6f, 0x6e)
 			if err != nil {
@@ -5887,7 +5928,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x100) == 0 { // if not omitted
+		if (zb0001Mask & 0x200) == 0 { // if not omitted
 			// write "origin"
 			err = en.Append(0xa6, 0x6f, 0x72, 0x69, 0x67, 0x69, 0x6e)
 			if err != nil {
@@ -5906,7 +5947,7 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				}
 			}
 		}
-		if (zb0001Mask & 0x200) == 0 { // if not omitted
+		if (zb0001Mask & 0x400) == 0 { // if not omitted
 			// write "to"
 			err = en.Append(0xa2, 0x74, 0x6f)
 			if err != nil {
@@ -5932,6 +5973,12 @@ func (z *gestureDetail) Msgsize() (s int) {
 	}
 	s += 9
 	if z.Rotation == nil {
+		s += msgp.NilSize
+	} else {
+		s += msgp.Float64Size
+	}
+	s += 6
+	if z.Angle == nil {
 		s += msgp.NilSize
 	} else {
 		s += msgp.Float64Size

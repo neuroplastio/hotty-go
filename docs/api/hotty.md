@@ -47,6 +47,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func Edit(names []string, opts ...EditOption) string`](#Edit)
 - [`func Encode(ctl Control, payload []byte) string`](#Encode)
 - [`func EncodeEvent(e Event) string`](#EncodeEvent)
+- [`func EncodeEventFor(e Event, version string) string`](#EncodeEventFor)
 - [`func EncodePlain(ctl Control, payload []byte) string`](#EncodePlain)
 - [`func Err(r Reply) error`](#Err)
 - [`func Focus(surface, target string, opts ...ReplyOption) string`](#Focus)
@@ -591,6 +592,14 @@ func EncodeEvent(e Event) string
 ```
 
 EncodeEvent is the event as a host sends it (SPEC §9): what a relay writes to a program, the surface named as the program knows it, or a host's own. The detail is e.Detail when it has one, as it came, and otherwise what e carries for its kind, each field as its type. Never compressed (SPEC §3.3).
+
+## <a id="EncodeEventFor"></a>func EncodeEventFor
+
+```go
+func EncodeEventFor(e Event, version string) string
+```
+
+EncodeEventFor is EncodeEvent in a session of the given version (SPEC §4), "" for Version: what e carries goes by that version's names, a gesture's Rotation as angle before 0.12. A Detail goes as it came.
 
 ## <a id="EncodePlain"></a>func EncodePlain
 
@@ -1802,7 +1811,8 @@ type Gesture struct {
 	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
 	// Rotation how far they have turned since, in degrees, clockwise,
-	// counted on past a whole turn: 1 and 0 in a gesturestart.
+	// counted on past a whole turn: 1 and 0 in a gesturestart. A host
+	// before 0.12 names the rotation angle (EncodeEventFor).
 	Scale, Rotation float64
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.

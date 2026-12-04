@@ -31,22 +31,6 @@ var features = map[string]bool{
 	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.12 (SPEC §15)
 }
 
-// unspoken are the vectors of a wire this package no longer reads, by the
-// start of their name: the vectors' gesture events carry angle, which this
-// package reads as rotation.
-var unspoken = []string{
-	"a gesture's events carry the centre's cell and step",
-}
-
-func spoken(t *testing.T, name string) {
-	t.Helper()
-	for _, u := range unspoken {
-		if strings.HasPrefix(name, u) {
-			t.Skip("a wire this package no longer reads")
-		}
-	}
-}
-
 func applies(t *testing.T, requires []string) {
 	t.Helper()
 	for _, r := range requires {
@@ -513,7 +497,6 @@ func TestDecodeVectors(t *testing.T) {
 	for _, v := range sdkVectors(t).Decode {
 		t.Run(v.Name, func(t *testing.T) {
 			applies(t, v.Requires)
-			spoken(t, v.Name)
 			d := Decoder{Max: v.Max}
 			var results []string
 			var msgs []Message
@@ -682,6 +665,8 @@ func eventView(e Event) map[string]any {
 	view["cut"] = e.Cut
 	if g := e.Gesture; g != nil {
 		gesture := map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
+		// Vectors before 0.12 name the rotation angle.
+		gesture["angle"] = g.Rotation
 		if g.HasTranslation {
 			gesture["translation"] = g.Translation
 		}

@@ -1,6 +1,7 @@
 package hotty
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -350,7 +351,8 @@ type Gesture struct {
 	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
 	// Rotation how far they have turned since, in degrees, clockwise,
-	// counted on past a whole turn: 1 and 0 in a gesturestart.
+	// counted on past a whole turn: 1 and 0 in a gesturestart. A host
+	// before 0.12 names the rotation angle (EncodeEventFor).
 	Scale, Rotation float64
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
@@ -520,8 +522,8 @@ func readDetail(e *Event) {
 			if d.Scale != nil {
 				e.Gesture.Scale = *d.Scale
 			}
-			if d.Rotation != nil {
-				e.Gesture.Rotation = *d.Rotation
+			if r := cmp.Or(d.Rotation, d.Angle); r != nil {
+				e.Gesture.Rotation = *r
 			}
 			if len(d.Tr) == 2 {
 				e.Gesture.Translation, e.Gesture.HasTranslation = [2]float64(d.Tr), true
@@ -681,10 +683,15 @@ func readDrag(e *Event, d dragDetail) {
 // host's own. The detail is e.Detail when it has one, as it came, and
 // otherwise what e carries for its kind, each field as its type. Never
 // compressed (SPEC §3.3).
-func EncodeEvent(e Event) string {
+func EncodeEvent(e Event) string { return EncodeEventFor(e, "") }
+
+// EncodeEventFor is EncodeEvent in a session of the given version (SPEC
+// §4), "" for Version: what e carries goes by that version's names, a
+// gesture's Rotation as angle before 0.12. A Detail goes as it came.
+func EncodeEventFor(e Event, version string) string {
 	body := e.Detail
 	if body == nil {
-		body = detailOf(e)
+		body = detailOf(e, version)
 	}
 	if e.Kind == EventCommand || e.Kind == EventCaps || e.Kind == EventPointer {
 		return EncodePlain(Control{{"a", "ev"}, {"e", e.Kind}}, body)
@@ -696,8 +703,9 @@ func EncodeEvent(e Event) string {
 	return EncodePlain(ctl, body)
 }
 
-// detailOf is the detail of what e carries for its kind; nil for none.
-func detailOf(e Event) []byte {
+// detailOf is the detail of what e carries for its kind, in a session of
+// the version; nil for none.
+func detailOf(e Event, version string) []byte {
 	var d msgp.Encodable
 	switch e.Kind {
 	case EventClick:
@@ -809,6 +817,9 @@ func detailOf(e Event) []byte {
 			d = &gestureStartDetail{C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
 		} else {
 			gd := gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
+			if version != "" && versionBefore(version, "0.12") {
+				gd.Rotation, gd.Angle = nil, &g.Rotation
+			}
 			if g.HasTranslation {
 				gd.Tr = g.Translation[:]
 			}
