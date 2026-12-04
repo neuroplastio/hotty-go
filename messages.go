@@ -50,19 +50,18 @@ const (
 	EventWheel = "wheel"
 
 	// EventWheelEnd is the wheels stopping on an element with
-	// data-wheel="move" (SPEC §9.9): Event.Drag.Translation is the sum the
-	// host showed, counted as a dragend's is, and Drag.To where its
-	// data-release settled.
+	// data-wheel="move" (SPEC §9.11): Event.Translation is the sum the host
+	// showed, and Event.To where its data-release settled.
 	EventWheelEnd = "wheelend"
 
 	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
-	// drag in its data-on and data-coast: Event.Drag.Translation is where
-	// it stopped, counted as a dragend's is. A coast that rests sends none.
+	// drag in its data-on and data-coast: Event.Translation is where it
+	// stopped, counted as a dragend's is. A coast that rests sends none.
 	EventCoastEnd = "coastend"
 
 	// EventHeading is where a release would settle changing while an
-	// element with data-release is dragged (SPEC §9.11): Event.Heading.To
-	// is the to a release would give.
+	// element with data-release is dragged (SPEC §9.11): Event.To is the
+	// to a release would give.
 	EventHeading = "heading"
 )
 
@@ -154,8 +153,7 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
-	// only Translation, and a wheelend's only Translation and To.
+	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
@@ -173,8 +171,32 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
-	// Heading is a heading's (SPEC §9.11).
-	Heading *Heading
+	// Translation is how far, across and down, in the surface's CSS
+	// pixels (SPEC §9.1, §9.8, §9.11): in a dragend the pointer's from the
+	// press, as it was at a cut; in a gestureend the centre's from the
+	// gesturestart; in a wheelend the wheels' sum the host showed; in a
+	// coastend where the coast stopped. Nil when the detail has none.
+	Translation *Vec2
+	// Velocity is how fast the pointer moved as a dragend's was let go, in
+	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
+	// §9.1); nil when the detail has none.
+	Velocity *Vec2
+	// Origin is where a gestureend's centre was at the gesturestart, in
+	// CSS pixels from the element's border box's top left as the document
+	// lays it out, before any transform (SPEC §9.8); nil when the detail
+	// has none.
+	Origin *Vec2
+	// Offset is a wheel's pointer in the element, as a WheelEvent's
+	// offsetX and offsetY: in CSS pixels from its border box's top left as
+	// the document lays it out, before any transform, for an element with
+	// data-wheel="move" (SPEC §9.11); nil when the detail has none.
+	Offset *Vec2
+	// To is where a release settled, in a dragend, a gestureend or a
+	// wheelend of an element with data-release, or where a dragged one is
+	// heading, in a heading: "left", "right", "up", "down" or "start" for
+	// dismiss, the notch as written for notches (SPEC §9.11). Empty when
+	// absent.
+	To string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -283,12 +305,8 @@ type View struct {
 	AtEnd bool
 }
 
-// Heading is where a dragged element with data-release is heading (SPEC
-// §9.11).
-type Heading struct {
-	// To is where a release would settle, as a dragend's Drag.To says it.
-	To string
-}
+// Vec2 is a pair of floats, across and down (SPEC §9.11).
+type Vec2 struct{ X, Y float64 }
 
 // Drag is where a drag's pointer is (SPEC §9.1); the modifier keys held
 // are the event's Mods.
@@ -318,20 +336,6 @@ type Drag struct {
 	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
 	// a mouse, a touch, and a host that can't read it.
 	Pressure []float64
-	// Translation is how far the pointer moved from where the drag began
-	// to the release, across and down, in the surface's CSS pixels; and
-	// Velocity how fast it moved as it was let go, in CSS pixels per
-	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
-	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
-	// coast stopped, counted the same way (SPEC §9.11); in a wheelend, the
-	// wheels' sum the host showed (SPEC §9.9). HasTranslation and
-	// HasVelocity say whether the detail has them, each a pair of floats.
-	Translation, Velocity       [2]float64
-	HasTranslation, HasVelocity bool
-	// To is where the release settled, in a dragend or a wheelend of an
-	// element with data-release's dismiss or notches: "left", "right", "up", "down" or
-	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
-	To string
 }
 
 // Gesture is where a gesture's centre is and its transform since the
@@ -357,18 +361,6 @@ type Gesture struct {
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
-	// Translation is how far the fingers' centre moved since the
-	// gesturestart, across and down, in the surface's CSS pixels; and
-	// Origin where the centre was at the gesturestart, in CSS pixels from
-	// the element's border box's top left as the document lays it out,
-	// before any transform: in a gestureend, as a dragend's
-	// Drag.Translation (SPEC §9.11). HasTranslation and HasOrigin say
-	// whether the detail has them, each a pair of floats.
-	Translation, Origin       [2]float64
-	HasTranslation, HasOrigin bool
-	// To is the notch a release settled on, in a gestureend of an element
-	// with data-release's notches(scale …), as written (SPEC §9.11).
-	To string
 }
 
 // Wheel is a wheel over an element that takes it (SPEC §9.9): the modifier
@@ -389,13 +381,6 @@ type Wheel struct {
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.
 	Precise bool
-	// Offset is the pointer in the element, as a WheelEvent's offsetX and
-	// offsetY: in CSS pixels from its border box's top left as the
-	// document lays it out, before any transform, for an element with
-	// data-wheel="move" (SPEC §9.9). HasOffset says whether the detail has
-	// it, a pair of floats.
-	Offset    [2]float64
-	HasOffset bool
 }
 
 // EventOf returns the message as an event, if it is one, its detail read
@@ -494,16 +479,11 @@ func readDetail(e *Event) {
 		}
 	case EventDragEnd:
 		var d dragEndDetail
-		if decodeBody(b, &d) {
+		if decodeBody(b, &d) && pairs(d.Tr, d.V) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
-			e.Drag.Points, e.Drag.Pressure, e.Drag.To = d.Pts, d.Pr, d.To
-			if len(d.Tr) == 2 {
-				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
-			}
-			if len(d.V) == 2 {
-				e.Drag.Velocity, e.Drag.HasVelocity = [2]float64(d.V), true
-			}
+			e.Drag.Points, e.Drag.Pressure = d.Pts, d.Pr
+			e.Translation, e.Velocity, e.To = vec(d.Tr), vec(d.V), d.To
 		}
 	case EventGestureStart:
 		var d gestureStartDetail
@@ -516,7 +496,11 @@ func readDetail(e *Event) {
 		}
 	case EventGesture, EventGestureEnd:
 		var d gestureDetail
-		if decodeBody(b, &d) && d.C != nil && d.R != nil {
+		if !decodeBody(b, &d) || !pairs(d.Tr, d.Origin) {
+			break
+		}
+		e.Translation, e.Origin, e.To = vec(d.Tr), vec(d.Origin), d.To
+		if d.C != nil && d.R != nil {
 			e.Gesture = &Gesture{Col: *d.C, Row: *d.R, Scale: 1, Fingers: d.Fingers}
 			e.Gesture.X, e.Gesture.Y, e.Gesture.HasX, e.Gesture.HasY = stepsOf(d.X, d.Y)
 			if d.Scale != nil {
@@ -525,41 +509,25 @@ func readDetail(e *Event) {
 			if r := cmp.Or(d.Rotation, d.Angle); r != nil {
 				e.Gesture.Rotation = *r
 			}
-			if len(d.Tr) == 2 {
-				e.Gesture.Translation, e.Gesture.HasTranslation = [2]float64(d.Tr), true
-			}
-			e.Gesture.To = d.To
-			if len(d.Origin) == 2 {
-				e.Gesture.Origin, e.Gesture.HasOrigin = [2]float64(d.Origin), true
-			}
 		}
 	case EventWheel:
 		var d wheelDetail
-		if decodeBody(b, &d) {
-			e.Mods, e.Pointer = d.Mods, d.Pointer
+		if decodeBody(b, &d) && pairs(d.Off) {
+			e.Mods, e.Pointer, e.Offset = d.Mods, d.Pointer, vec(d.Off)
 			if d.C != nil && d.R != nil {
 				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, Col: *d.C, Row: *d.R, Precise: d.Precise}
 				e.Wheel.X, e.Wheel.Y, e.Wheel.HasX, e.Wheel.HasY = stepsOf(d.X, d.Y)
-				if len(d.Off) == 2 {
-					e.Wheel.Offset, e.Wheel.HasOffset = [2]float64(d.Off), true
-				}
 			}
 		}
 	case EventCoastEnd:
 		var d coastDetail
-		if decodeBody(b, &d) {
-			e.Drag = &Drag{}
-			if len(d.Tr) == 2 {
-				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
-			}
+		if decodeBody(b, &d) && pairs(d.Tr) {
+			e.Translation = vec(d.Tr)
 		}
 	case EventWheelEnd:
 		var d wheelEndDetail
-		if decodeBody(b, &d) {
-			e.Drag = &Drag{To: d.To}
-			if len(d.Tr) == 2 {
-				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
-			}
+		if decodeBody(b, &d) && pairs(d.Tr) {
+			e.Translation, e.To = vec(d.Tr), d.To
 		}
 	case EventPointer:
 		var d pointerDetail
@@ -579,7 +547,7 @@ func readDetail(e *Event) {
 	case EventHeading:
 		var d headingDetail
 		if decodeBody(b, &d) {
-			e.Heading = &Heading{To: d.To}
+			e.To = d.To
 		}
 	case EventCommand:
 		var d commandDetail
@@ -613,6 +581,33 @@ func readDetail(e *Event) {
 			e.Move.X, e.Move.Y, e.Move.HasX, e.Move.HasY = stepsOf(d.X, d.Y)
 		}
 	}
+}
+
+// pairs reports whether each of ps is absent or a pair: a detail with a
+// list of another length does not decode (SPEC §3.3).
+func pairs(ps ...[]float64) bool {
+	for _, p := range ps {
+		if p != nil && len(p) != 2 {
+			return false
+		}
+	}
+	return true
+}
+
+// vec is a pair as a Vec2; nil for none.
+func vec(p []float64) *Vec2 {
+	if p == nil {
+		return nil
+	}
+	return &Vec2{p[0], p[1]}
+}
+
+// vecPair is v as a detail's pair; nil for none.
+func vecPair(v *Vec2) []float64 {
+	if v == nil {
+		return nil
+	}
+	return []float64{v.X, v.Y}
 }
 
 // stepAt is a detail's x and y as a Step; nil when it has neither.
@@ -796,14 +791,8 @@ func detailOf(e Event, version string) []byte {
 		case EventDragStart:
 			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
 		case EventDragEnd:
-			de := dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressure, To: g.To}
-			if g.HasTranslation {
-				de.Tr = g.Translation[:]
-			}
-			if g.HasVelocity {
-				de.V = g.Velocity[:]
-			}
-			d = &de
+			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressure,
+				Tr: vecPair(e.Translation), V: vecPair(e.Velocity), To: e.To}
 		default:
 			dd.Pts, dd.Pr = g.Points, g.Pressure
 			d = &dd
@@ -816,16 +805,10 @@ func detailOf(e Event, version string) []byte {
 		if e.Kind == EventGestureStart {
 			d = &gestureStartDetail{C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
 		} else {
-			gd := gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
+			gd := gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers,
+				Tr: vecPair(e.Translation), Origin: vecPair(e.Origin), To: e.To}
 			if version != "" && versionBefore(version, "0.12") {
 				gd.Rotation, gd.Angle = nil, &g.Rotation
-			}
-			if g.HasTranslation {
-				gd.Tr = g.Translation[:]
-			}
-			gd.To = g.To
-			if g.HasOrigin {
-				gd.Origin = g.Origin[:]
 			}
 			d = &gd
 		}
@@ -834,29 +817,11 @@ func detailOf(e Event, version string) []byte {
 		if w == nil {
 			return nil
 		}
-		wd := wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
-		if w.HasOffset {
-			wd.Off = w.Offset[:]
-		}
-		d = &wd
+		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise, Off: vecPair(e.Offset)}
 	case EventCoastEnd:
-		if e.Drag == nil {
-			return nil
-		}
-		var cd coastDetail
-		if e.Drag.HasTranslation {
-			cd.Tr = e.Drag.Translation[:]
-		}
-		d = &cd
+		d = &coastDetail{Tr: vecPair(e.Translation)}
 	case EventWheelEnd:
-		if e.Drag == nil {
-			return nil
-		}
-		wd := wheelEndDetail{To: e.Drag.To}
-		if e.Drag.HasTranslation {
-			wd.Tr = e.Drag.Translation[:]
-		}
-		d = &wd
+		d = &wheelEndDetail{Tr: vecPair(e.Translation), To: e.To}
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil
@@ -890,10 +855,7 @@ func detailOf(e Event, version string) []byte {
 		}
 		d = &viewDetail{In: in, End: e.View.AtEnd}
 	case EventHeading:
-		if e.Heading == nil {
-			return nil
-		}
-		d = &headingDetail{To: e.Heading.To}
+		d = &headingDetail{To: e.To}
 	case EventCommand:
 		if e.Command == nil {
 			return nil

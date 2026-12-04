@@ -149,7 +149,6 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z FormField) EncodeMsg(en *msgp.Writer) (err error)`](#FormField.EncodeMsg)
   - [`func (z FormField) Msgsize() (s int)`](#FormField.Msgsize)
 - [`type Gesture`](#Gesture)
-- [`type Heading`](#Heading)
 - [`type HitCell`](#HitCell)
   - [`func (z *HitCell) DecodeMsg(dc *msgp.Reader) (err error)`](#HitCell.DecodeMsg)
   - [`func (z *HitCell) EncodeMsg(en *msgp.Writer) (err error)`](#HitCell.EncodeMsg)
@@ -244,6 +243,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *TouchArea) DecodeMsg(dc *msgp.Reader) (err error)`](#TouchArea.DecodeMsg)
   - [`func (z *TouchArea) EncodeMsg(en *msgp.Writer) (err error)`](#TouchArea.EncodeMsg)
   - [`func (z *TouchArea) Msgsize() (s int)`](#TouchArea.Msgsize)
+- [`type Vec2`](#Vec2)
 - [`type View`](#View)
 - [`type Wheel`](#Wheel)
 - [`type Window`](#Window)
@@ -362,19 +362,18 @@ const (
 	EventWheel = "wheel"
 
 	// EventWheelEnd is the wheels stopping on an element with
-	// data-wheel="move" (SPEC §9.9): Event.Drag.Translation is the sum the
-	// host showed, counted as a dragend's is, and Drag.To where its
-	// data-release settled.
+	// data-wheel="move" (SPEC §9.11): Event.Translation is the sum the host
+	// showed, and Event.To where its data-release settled.
 	EventWheelEnd = "wheelend"
 
 	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
-	// drag in its data-on and data-coast: Event.Drag.Translation is where
-	// it stopped, counted as a dragend's is. A coast that rests sends none.
+	// drag in its data-on and data-coast: Event.Translation is where it
+	// stopped, counted as a dragend's is. A coast that rests sends none.
 	EventCoastEnd = "coastend"
 
 	// EventHeading is where a release would settle changing while an
-	// element with data-release is dragged (SPEC §9.11): Event.Heading.To
-	// is the to a release would give.
+	// element with data-release is dragged (SPEC §9.11): Event.To is the
+	// to a release would give.
 	EventHeading = "heading"
 )
 ```
@@ -1520,20 +1519,6 @@ type Drag struct {
 	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
 	// a mouse, a touch, and a host that can't read it.
 	Pressure []float64
-	// Translation is how far the pointer moved from where the drag began
-	// to the release, across and down, in the surface's CSS pixels; and
-	// Velocity how fast it moved as it was let go, in CSS pixels per
-	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
-	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
-	// coast stopped, counted the same way (SPEC §9.11); in a wheelend, the
-	// wheels' sum the host showed (SPEC §9.9). HasTranslation and
-	// HasVelocity say whether the detail has them, each a pair of floats.
-	Translation, Velocity       [2]float64
-	HasTranslation, HasVelocity bool
-	// To is where the release settled, in a dragend or a wheelend of an
-	// element with data-release's dismiss or notches: "left", "right", "up", "down" or
-	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
-	To string
 }
 ```
 
@@ -1641,8 +1626,7 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
-	// only Translation, and a wheelend's only Translation and To.
+	// Drag is a dragstart's, a drag's or a dragend's.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
@@ -1660,8 +1644,32 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
-	// Heading is a heading's (SPEC §9.11).
-	Heading *Heading
+	// Translation is how far, across and down, in the surface's CSS
+	// pixels (SPEC §9.1, §9.8, §9.11): in a dragend the pointer's from the
+	// press, as it was at a cut; in a gestureend the centre's from the
+	// gesturestart; in a wheelend the wheels' sum the host showed; in a
+	// coastend where the coast stopped. Nil when the detail has none.
+	Translation *Vec2
+	// Velocity is how fast the pointer moved as a dragend's was let go, in
+	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
+	// §9.1); nil when the detail has none.
+	Velocity *Vec2
+	// Origin is where a gestureend's centre was at the gesturestart, in
+	// CSS pixels from the element's border box's top left as the document
+	// lays it out, before any transform (SPEC §9.8); nil when the detail
+	// has none.
+	Origin *Vec2
+	// Offset is a wheel's pointer in the element, as a WheelEvent's
+	// offsetX and offsetY: in CSS pixels from its border box's top left as
+	// the document lays it out, before any transform, for an element with
+	// data-wheel="move" (SPEC §9.11); nil when the detail has none.
+	Offset *Vec2
+	// To is where a release settled, in a dragend, a gestureend or a
+	// wheelend of an element with data-release, or where a dragged one is
+	// heading, in a heading: "left", "right", "up", "down" or "start" for
+	// dismiss, the notch as written for notches (SPEC §9.11). Empty when
+	// absent.
+	To string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -1808,33 +1816,10 @@ type Gesture struct {
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
-	// Translation is how far the fingers' centre moved since the
-	// gesturestart, across and down, in the surface's CSS pixels; and
-	// Origin where the centre was at the gesturestart, in CSS pixels from
-	// the element's border box's top left as the document lays it out,
-	// before any transform: in a gestureend, as a dragend's
-	// Drag.Translation (SPEC §9.11). HasTranslation and HasOrigin say
-	// whether the detail has them, each a pair of floats.
-	Translation, Origin       [2]float64
-	HasTranslation, HasOrigin bool
-	// To is the notch a release settled on, in a gestureend of an element
-	// with data-release's notches(scale …), as written (SPEC §9.11).
-	To string
 }
 ```
 
 Gesture is where a gesture's centre is and its transform since the start (SPEC §9.8). Each gesture carries the whole transform, never a step: a program applies Scale about the centre where the gesture began, Rotation, and the centre's move, to the view it had at the start.
-
-## <a id="Heading"></a>type Heading
-
-```go
-type Heading struct {
-	// To is where a release would settle, as a dragend's Drag.To says it.
-	To string
-}
-```
-
-Heading is where a dragged element with data-release is heading (SPEC §9.11).
 
 ## <a id="HitCell"></a>type HitCell
 
@@ -2872,6 +2857,14 @@ func (z *TouchArea) Msgsize() (s int)
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 
+## <a id="Vec2"></a>type Vec2
+
+```go
+type Vec2 struct{ X, Y float64 }
+```
+
+Vec2 is a pair of floats, across and down (SPEC §9.11).
+
 ## <a id="View"></a>type View
 
 ```go
@@ -2907,13 +2900,6 @@ type Wheel struct {
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.
 	Precise bool
-	// Offset is the pointer in the element, as a WheelEvent's offsetX and
-	// offsetY: in CSS pixels from its border box's top left as the
-	// document lays it out, before any transform, for an element with
-	// data-wheel="move" (SPEC §9.9). HasOffset says whether the detail has
-	// it, a pair of floats.
-	Offset    [2]float64
-	HasOffset bool
 }
 ```
 

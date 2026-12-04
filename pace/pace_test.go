@@ -736,7 +736,7 @@ func TestAHeadingIsHeldAsTheLastAndADragendIsNot(t *testing.T) {
 	var p Pacer
 	placed(t, &p, "s", hotty.On)
 	heading := func(to string) hotty.Event {
-		return hotty.Event{Surface: "s", Kind: hotty.EventHeading, Target: "a", Heading: &hotty.Heading{To: to}}
+		return hotty.Event{Surface: "s", Kind: hotty.EventHeading, Target: "a", To: to}
 	}
 	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
 	out := p.Pace(t0.Add(ms(1)), []hotty.Event{heading("left"), heading("right")}, nil, Meta{})
@@ -746,7 +746,7 @@ func TestAHeadingIsHeldAsTheLastAndADragendIsNot(t *testing.T) {
 	end := drag("s", "a", 2)
 	end.Kind = hotty.EventDragEnd
 	out = p.Pace(t0.Add(ms(2)), []hotty.Event{end}, nil, Meta{})
-	if kinds(out) != "heading:a dragend:a " || wire(t, out[0]).Heading.To != "right" {
+	if kinds(out) != "heading:a dragend:a " || wire(t, out[0]).To != "right" {
 		t.Fatal(kinds(out))
 	}
 }
@@ -759,17 +759,15 @@ func TestAPreciseDragendKeepsItsRelease(t *testing.T) {
 	p.Pace(t0, []hotty.Event{start}, precise, Meta{})
 	end := drag("s", "a", 6)
 	end.Kind = hotty.EventDragEnd
-	end.Drag.Translation, end.Drag.HasTranslation = [2]float64{-40, 2.5}, true
-	end.Drag.Velocity, end.Drag.HasVelocity = [2]float64{-1.5, 0}, true
-	end.Drag.To = "left"
+	end.Translation, end.Velocity, end.To = &hotty.Vec2{X: -40, Y: 2.5}, &hotty.Vec2{X: -1.5}, "left"
 	end = wire(t, end)
 	out := p.Pace(t0.Add(ms(5)), []hotty.Event{end}, precise, Meta{})
 	if kinds(out) != "dragend:a " {
 		t.Fatal(kinds(out))
 	}
-	d := wire(t, out[0]).Drag
-	if !d.HasTranslation || d.Translation != [2]float64{-40, 2.5} || !d.HasVelocity || d.Velocity != [2]float64{-1.5, 0} || d.To != "left" || len(d.Points) != 1 {
-		t.Fatal(d)
+	e := wire(t, out[0])
+	if *e.Translation != (hotty.Vec2{X: -40, Y: 2.5}) || *e.Velocity != (hotty.Vec2{X: -1.5}) || e.To != "left" || len(e.Drag.Points) != 1 {
+		t.Fatal(e)
 	}
 }
 
@@ -778,23 +776,23 @@ func TestACoastendIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
 	placed(t, &p, "s", hotty.On)
 	at := func(dx, x float64) hotty.Event {
 		w := wheel("s", dx, 0)
-		w.Wheel.Offset, w.Wheel.HasOffset = [2]float64{x, 20}, true
+		w.Offset = &hotty.Vec2{X: x, Y: 20}
 		return w
 	}
 	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
 	if out := p.Pace(t0.Add(ms(1)), []hotty.Event{at(1, 10), at(2, 30)}, nil, Meta{}); len(out) != 0 {
 		t.Fatal(kinds(out))
 	}
-	coast := hotty.Event{Surface: "s", Kind: hotty.EventCoastEnd, Target: "w", Drag: &hotty.Drag{Translation: [2]float64{-80, 4}, HasTranslation: true}}
+	coast := hotty.Event{Surface: "s", Kind: hotty.EventCoastEnd, Target: "w", Translation: &hotty.Vec2{X: -80, Y: 4}}
 	out := p.Pace(t0.Add(ms(2)), []hotty.Event{coast}, nil, Meta{})
 	if kinds(out) != "wheel:w coastend:w " {
 		t.Fatal(kinds(out))
 	}
-	if w := wire(t, out[0]).Wheel; w.DX != 3 || !w.HasOffset || w.Offset != [2]float64{30, 20} {
+	if w := wire(t, out[0]); w.Wheel.DX != 3 || *w.Offset != (hotty.Vec2{X: 30, Y: 20}) {
 		t.Fatal(w)
 	}
-	if d := wire(t, out[1]).Drag; !d.HasTranslation || d.Translation != [2]float64{-80, 4} {
-		t.Fatal(d)
+	if c := wire(t, out[1]); *c.Translation != (hotty.Vec2{X: -80, Y: 4}) {
+		t.Fatal(c)
 	}
 }
 
@@ -807,12 +805,12 @@ func TestAWheelendIsNotHeldAndGoesAfterTheWheels(t *testing.T) {
 		t.Fatal(kinds(out))
 	}
 	end := hotty.Event{Surface: "s", Kind: hotty.EventWheelEnd, Target: "w",
-		Drag: &hotty.Drag{Translation: [2]float64{0, -80}, HasTranslation: true, To: "full"}}
+		Translation: &hotty.Vec2{Y: -80}, To: "full"}
 	out := p.Pace(t0.Add(ms(151)), []hotty.Event{wire(t, end)}, nil, Meta{})
 	if kinds(out) != "wheel:w wheelend:w " {
 		t.Fatal(kinds(out))
 	}
-	if d := wire(t, out[1]).Drag; !d.HasTranslation || d.Translation != [2]float64{0, -80} || d.To != "full" {
-		t.Fatal(d)
+	if e := wire(t, out[1]); *e.Translation != (hotty.Vec2{Y: -80}) || e.To != "full" {
+		t.Fatal(e)
 	}
 }

@@ -42,15 +42,14 @@ func applies(t *testing.T, requires []string) {
 
 // sdkVectors reads the vectors' SDK sections.
 func sdkVectors(t *testing.T) (v struct {
-	Version string         `json:"version"`
-	Build   []buildVector  `json:"build"`
-	Encode  []encodeVector `json:"encode"`
-	Decode  []decodeVector `json:"decode"`
-	Scan    []scanVector   `json:"scan"`
-	Detect  []detectVector `json:"detect"`
-	Keys    []keysVector   `json:"keys"`
-	Keymap  []keymapVector `json:"keymap"`
-	Pace    []paceVector   `json:"pace"`
+	Build  []buildVector  `json:"build"`
+	Encode []encodeVector `json:"encode"`
+	Decode []decodeVector `json:"decode"`
+	Scan   []scanVector   `json:"scan"`
+	Detect []detectVector `json:"detect"`
+	Keys   []keysVector   `json:"keys"`
+	Keymap []keymapVector `json:"keymap"`
+	Pace   []paceVector   `json:"pace"`
 }) {
 	t.Helper()
 	data, err := os.ReadFile(vectorsFile)
@@ -84,18 +83,12 @@ type segment struct {
 }
 
 func TestBuildVectors(t *testing.T) {
-	vectors := sdkVectors(t)
-	for _, v := range vectors.Build {
+	for _, v := range sdkVectors(t).Build {
 		t.Run(v.Name, func(t *testing.T) {
 			applies(t, v.Requires)
 			for _, s := range v.Out {
 				if s.Cmd != nil && s.Cmd.Control == nil {
 					s.Cmd.Control = map[string]string{}
-				}
-				if s.Cmd != nil && s.Cmd.Control["a"] == "q" {
-					if q, ok := s.Cmd.Control["v"]; ok {
-						s.Cmd.Control["v"] = queried(vectors.Version, q)
-					}
 				}
 				if s.Cmd != nil && s.Cmd.PayloadB64 != "" {
 					b, err := base64.StdEncoding.DecodeString(s.Cmd.PayloadB64)
@@ -116,17 +109,6 @@ func TestBuildVectors(t *testing.T) {
 			}
 		})
 	}
-}
-
-// queried is the v this package's query writes where vectors of version
-// vv want v: the versions it speaks, when v lists those up to vv, as an
-// older SDK's query did.
-func queried(vv, v string) string {
-	all := Versions()
-	if i := slices.Index(all, vv); i >= 0 && v == strings.Join(all[:i+1], ",") {
-		return strings.Join(all, ",")
-	}
-	return v
 }
 
 // build calls the builder a vector names, with its arguments, and its
@@ -631,15 +613,6 @@ func eventView(e Event) map[string]any {
 			pr = append(pr, f)
 		}
 		drag["pressure"] = pr
-		if d.HasTranslation {
-			drag["translation"] = d.Translation
-		}
-		if d.HasVelocity {
-			drag["velocity"] = d.Velocity
-		}
-		if d.To != "" {
-			drag["to"] = d.To
-		}
 		view["drag"] = drag
 	}
 	if m := e.Move; m != nil {
@@ -664,23 +637,10 @@ func eventView(e Event) map[string]any {
 	}
 	view["cut"] = e.Cut
 	if g := e.Gesture; g != nil {
-		gesture := map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
-		// Vectors before 0.12 name the rotation angle.
-		gesture["angle"] = g.Rotation
-		if g.HasTranslation {
-			gesture["translation"] = g.Translation
-		}
-		if g.HasOrigin {
-			gesture["origin"] = g.Origin
-		}
-		view["gesture"] = gesture
+		view["gesture"] = map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
 	}
 	if w := e.Wheel; w != nil {
-		wheel := map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
-		if w.HasOffset {
-			wheel["offset"] = w.Offset
-		}
-		view["wheel"] = wheel
+		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
 	}
 	if e.C != nil {
 		view["c"] = *e.C
@@ -702,9 +662,12 @@ func eventView(e Event) map[string]any {
 		}
 		view["view"] = map[string]any{"areas": areas, "at_end": v.AtEnd}
 	}
-	if h := e.Heading; h != nil {
-		view["heading"] = map[string]any{"to": h.To}
+	for k, v := range map[string]*Vec2{"translation": e.Translation, "velocity": e.Velocity, "origin": e.Origin, "offset": e.Offset} {
+		if v != nil {
+			view[k] = []float64{v.X, v.Y}
+		}
 	}
+	view["to"] = e.To
 	return view
 }
 
@@ -1196,6 +1159,9 @@ type paceVector struct {
 func TestPaceVectors(t *testing.T) {
 	for _, v := range sdkVectors(t).Pace {
 		t.Run(v.Name, func(t *testing.T) {
+			if v.V != "" && !slices.Contains(Versions(), v.V) {
+				t.Skip("a session of a version this package does not speak")
+			}
 			var a Acks
 			for i, op := range v.Ops {
 				switch {

@@ -213,6 +213,18 @@ func checkEvents(t *testing.T, at string, got []hotty.Event, want []vectorEvent,
 					}
 				}
 			}
+			// Where and how fast: null is none, and one the vector leaves
+			// out is not checked (conformance/README.md).
+			g, _ := gd.(map[string]any)
+			for _, k := range []string{"translation", "velocity", "origin", "offset"} {
+				if v, listed := m[k]; listed && v != nil {
+					continue
+				} else if _, has := g[k]; listed && has {
+					t.Errorf("%s: event %d has %s, want none", at, j, k)
+				}
+				delete(m, k)
+				delete(g, k)
+			}
 			if len(m) == 0 && gd == nil {
 				continue
 			}

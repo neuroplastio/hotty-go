@@ -55,7 +55,7 @@ var pointerHits = map[int]cellHits{
 	182: hoverHits,
 	202: {{Col: 3, Row: 1}: ""},
 	211: {{Col: 3, Row: 0}: "cv", {Col: 3, Row: 2}: "n"},
-	224: {{Col: 3, Row: 0}: "h1", {Col: 3, Row: 1}: "h2", {Col: 3, Row: 2}: "h3"},
+	222: {{Col: 3, Row: 0}: "h1", {Col: 3, Row: 1}: "h2", {Col: 3, Row: 2}: "h3"},
 }
 
 // boxHit is the element at cell in a document whose elements are placed

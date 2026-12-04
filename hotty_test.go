@@ -896,8 +896,8 @@ func TestWireVectors(t *testing.T) {
 	if err := json.Unmarshal(data, &v); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(Versions(), v.Version) {
-		t.Errorf("the vectors are for %s, which this package does not speak", v.Version)
+	if v.Version != Version {
+		t.Errorf("the vectors are for %s, this package for %s", v.Version, Version)
 	}
 	for _, w := range v.Wire {
 		t.Run(w.Name, func(t *testing.T) {
