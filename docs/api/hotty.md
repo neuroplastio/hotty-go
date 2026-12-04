@@ -320,7 +320,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventCoastEnd"></a><a id="EventHeading"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastEnd"></a><a id="EventHeading"></a>
 
 ```go
 const (
@@ -360,6 +360,12 @@ const (
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
+
+	// EventWheelEnd is the wheels stopping on an element with
+	// data-wheel="move" (SPEC §9.9): Event.Drag.Translation is the sum the
+	// host showed, counted as a dragend's is, and Drag.To where its
+	// data-release settled.
+	EventWheelEnd = "wheelend"
 
 	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
 	// drag in its data-on and data-coast: Event.Drag.Translation is where
@@ -1519,12 +1525,13 @@ type Drag struct {
 	// Velocity how fast it moved as it was let go, in CSS pixels per
 	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
 	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
-	// coast stopped, counted the same way (SPEC §9.11). HasTranslation and
+	// coast stopped, counted the same way (SPEC §9.11); in a wheelend, the
+	// wheels' sum the host showed (SPEC §9.9). HasTranslation and
 	// HasVelocity say whether the detail has them, each a pair of floats.
 	Translation, Velocity       [2]float64
 	HasTranslation, HasVelocity bool
-	// To is where the release settled, in a dragend of an element with
-	// data-release's dismiss or notches: "left", "right", "up", "down" or
+	// To is where the release settled, in a dragend or a wheelend of an
+	// element with data-release's dismiss or notches: "left", "right", "up", "down" or
 	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
 	To string
 }
@@ -1635,7 +1642,7 @@ type Event struct {
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
 	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
-	// only Translation.
+	// only Translation, and a wheelend's only Translation and To.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from

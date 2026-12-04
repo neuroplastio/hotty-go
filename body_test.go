@@ -129,6 +129,7 @@ func TestEncodedBodiesWellFormed(t *testing.T) {
 		&gestureStartDetail{}, &gestureStartDetail{C: &one, R: &one, X: &one, Fingers: 2, Mods: ModCtrl, Pointer: PointerTouch},
 		&gestureDetail{}, &gestureDetail{Scale: &scale, Rotation: &scale, C: &one, R: &one, Y: &one, Fingers: 3},
 		&wheelDetail{}, &wheelDetail{DX: 1.5, DY: -2, C: &one, R: &one, X: &one, Mods: ModCtrl, Pointer: PointerMouse, Precise: true},
+		&wheelEndDetail{}, &wheelEndDetail{Tr: []float64{-40, 0.5}, To: "notch-2"},
 		&pointerDetail{}, &pointerDetail{Pointer: PointerPen},
 		&hoverDetail{}, &hoverDetail{C: &one, R: &one}, &hoverDetail{Out: true},
 		&submitDetail{}, &submitDetail{Fields: []FormField{{"name", "Ada"}, {"name", ""}}},

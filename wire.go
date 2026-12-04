@@ -296,6 +296,13 @@ type coastDetail struct {
 	Tr []float64 `msg:"translation,omitempty"`
 }
 
+// wheelEndDetail is a wheelend's: the wheels' sum the host showed, and
+// where a release settled.
+type wheelEndDetail struct {
+	Tr []float64 `msg:"translation,omitempty"`
+	To string    `msg:"to,omitempty"`
+}
+
 type pointerDetail struct {
 	Pointer string `msg:"pointer"`
 }

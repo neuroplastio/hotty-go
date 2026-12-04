@@ -797,3 +797,22 @@ func TestACoastendIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestAWheelendIsNotHeldAndGoesAfterTheWheels(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
+	w := wheel("s", 0, -40)
+	if out := p.Pace(t0.Add(ms(1)), []hotty.Event{w, w}, nil, Meta{}); len(out) != 0 {
+		t.Fatal(kinds(out))
+	}
+	end := hotty.Event{Surface: "s", Kind: hotty.EventWheelEnd, Target: "w",
+		Drag: &hotty.Drag{Translation: [2]float64{0, -80}, HasTranslation: true, To: "full"}}
+	out := p.Pace(t0.Add(ms(151)), []hotty.Event{wire(t, end)}, nil, Meta{})
+	if kinds(out) != "wheel:w wheelend:w " {
+		t.Fatal(kinds(out))
+	}
+	if d := wire(t, out[1]).Drag; !d.HasTranslation || d.Translation != [2]float64{0, -80} || d.To != "full" {
+		t.Fatal(d)
+	}
+}

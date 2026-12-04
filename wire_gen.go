@@ -8334,3 +8334,128 @@ func (z *wheelDetail) Msgsize() (s int) {
 	s += 5 + msgp.IntSize + 8 + msgp.StringPrefixSize + len(z.Pointer) + 8 + msgp.BoolSize + 7 + msgp.ArrayHeaderSize + (len(z.Off) * (msgp.Float64Size))
 	return
 }
+
+// DecodeMsg implements msgp.Decodable
+func (z *wheelEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "translation":
+			var zb0002 uint32
+			zb0002, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Tr")
+				return
+			}
+			if zb0002 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Tr) >= int(zb0002) {
+				z.Tr = (z.Tr)[:zb0002]
+			} else {
+				z.Tr = make([]float64, zb0002)
+			}
+			for za0001 := range z.Tr {
+				z.Tr[za0001], err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", za0001)
+					return
+				}
+			}
+		case "to":
+			z.To, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "To")
+				return
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z *wheelEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
+	// check for omitted fields
+	zb0001Len := uint32(2)
+	var zb0001Mask uint8 /* 2 bits */
+	_ = zb0001Mask
+	if z.Tr == nil {
+		zb0001Len--
+		zb0001Mask |= 0x1
+	}
+	if z.To == "" {
+		zb0001Len--
+		zb0001Mask |= 0x2
+	}
+	// variable map header, size zb0001Len
+	err = en.Append(0x80 | uint8(zb0001Len))
+	if err != nil {
+		return
+	}
+
+	// skip if no fields are to be emitted
+	if zb0001Len != 0 {
+		if (zb0001Mask & 0x1) == 0 { // if not omitted
+			// write "translation"
+			err = en.Append(0xab, 0x74, 0x72, 0x61, 0x6e, 0x73, 0x6c, 0x61, 0x74, 0x69, 0x6f, 0x6e)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Tr)))
+			if err != nil {
+				err = msgp.WrapError(err, "Tr")
+				return
+			}
+			for za0001 := range z.Tr {
+				err = en.WriteFloat64(z.Tr[za0001])
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", za0001)
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x2) == 0 { // if not omitted
+			// write "to"
+			err = en.Append(0xa2, 0x74, 0x6f)
+			if err != nil {
+				return
+			}
+			err = en.WriteString(z.To)
+			if err != nil {
+				err = msgp.WrapError(err, "To")
+				return
+			}
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z *wheelEndDetail) Msgsize() (s int) {
+	s = 1 + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 3 + msgp.StringPrefixSize + len(z.To)
+	return
+}

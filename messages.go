@@ -48,6 +48,12 @@ const (
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
 
+	// EventWheelEnd is the wheels stopping on an element with
+	// data-wheel="move" (SPEC §9.9): Event.Drag.Translation is the sum the
+	// host showed, counted as a dragend's is, and Drag.To where its
+	// data-release settled.
+	EventWheelEnd = "wheelend"
+
 	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
 	// drag in its data-on and data-coast: Event.Drag.Translation is where
 	// it stopped, counted as a dragend's is. A coast that rests sends none.
@@ -148,7 +154,7 @@ type Event struct {
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
 	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
-	// only Translation.
+	// only Translation, and a wheelend's only Translation and To.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
@@ -316,12 +322,13 @@ type Drag struct {
 	// Velocity how fast it moved as it was let go, in CSS pixels per
 	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
 	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
-	// coast stopped, counted the same way (SPEC §9.11). HasTranslation and
+	// coast stopped, counted the same way (SPEC §9.11); in a wheelend, the
+	// wheels' sum the host showed (SPEC §9.9). HasTranslation and
 	// HasVelocity say whether the detail has them, each a pair of floats.
 	Translation, Velocity       [2]float64
 	HasTranslation, HasVelocity bool
-	// To is where the release settled, in a dragend of an element with
-	// data-release's dismiss or notches: "left", "right", "up", "down" or
+	// To is where the release settled, in a dragend or a wheelend of an
+	// element with data-release's dismiss or notches: "left", "right", "up", "down" or
 	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
 	To string
 }
@@ -540,6 +547,14 @@ func readDetail(e *Event) {
 		var d coastDetail
 		if decodeBody(b, &d) {
 			e.Drag = &Drag{}
+			if len(d.Tr) == 2 {
+				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
+			}
+		}
+	case EventWheelEnd:
+		var d wheelEndDetail
+		if decodeBody(b, &d) {
+			e.Drag = &Drag{To: d.To}
 			if len(d.Tr) == 2 {
 				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
 			}
@@ -822,6 +837,15 @@ func detailOf(e Event) []byte {
 			cd.Tr = e.Drag.Translation[:]
 		}
 		d = &cd
+	case EventWheelEnd:
+		if e.Drag == nil {
+			return nil
+		}
+		wd := wheelEndDetail{To: e.Drag.To}
+		if e.Drag.HasTranslation {
+			wd.Tr = e.Drag.Translation[:]
+		}
+		d = &wd
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil

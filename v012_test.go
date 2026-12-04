@@ -20,6 +20,9 @@ func TestFeedbackWire(t *testing.T) {
 		{Surface: "b", Kind: EventHeading, Target: "card", Heading: &Heading{}},
 		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{Translation: [2]float64{-310.25, 42}, HasTranslation: true}},
 		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{}},
+		{Surface: "b", Kind: EventWheelEnd, Target: "sheet", Drag: &Drag{Translation: [2]float64{0, -240.5}, HasTranslation: true, To: "full"}},
+		{Surface: "b", Kind: EventWheelEnd, Target: "sheet", Drag: &Drag{Translation: [2]float64{12, 0}, HasTranslation: true}},
+		{Surface: "b", Kind: EventWheelEnd, Target: "sheet", Drag: &Drag{}},
 		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 2.25, Rotation: 0, Fingers: 1,
 			Translation: [2]float64{12.5, -3}, HasTranslation: true, Origin: [2]float64{140, 96.5}, HasOrigin: true}},
 		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 0.3, Fingers: 1,
@@ -66,8 +69,9 @@ func TestFeedbackDetails(t *testing.T) {
 	}
 }
 
-// A coastend reads where the coast stopped; a gestureend its centre's
-// translation and origin; a wheel the pointer's offset. A pair that is not
+// A coastend reads where the coast stopped; a wheelend the wheels' sum and
+// where a release settled; a gestureend its centre's translation and
+// origin; a wheel the pointer's offset. A pair that is not
 // two floats is read without it, and a 0.11 host's details have none.
 func TestCanvasDetails(t *testing.T) {
 	ev := func(kind, target, detail string) Event {
@@ -79,6 +83,12 @@ func TestCanvasDetails(t *testing.T) {
 	}
 	if c := ev("coastend", "world", `{"translation":[1.5]}`); c.Drag == nil || c.Drag.HasTranslation {
 		t.Errorf("a coastend with a short pair: %+v", c.Drag)
+	}
+	if w := ev("wheelend", "sheet", `{"translation":[0.0,-96.5],"to":"half"}`); w.Drag == nil || !w.Drag.HasTranslation || w.Drag.Translation != [2]float64{0, -96.5} || w.Drag.To != "half" {
+		t.Errorf("a wheelend: %+v", w.Drag)
+	}
+	if w := ev("wheelend", "sheet", `{"translation":[4.0,1.0,2.0]}`); w.Drag == nil || w.Drag.HasTranslation || w.Drag.To != "" {
+		t.Errorf("a wheelend with a bad pair and no policy: %+v", w.Drag)
 	}
 	g := ev("gestureend", "world", `{"c":1,"r":1,"scale":2.0,"rotation":0.0,"fingers":1,"translation":[-4.0,7.5],"origin":[120.0,64.25]}`)
 	if d := g.Gesture; d == nil || d.Scale != 2 || !d.HasTranslation || d.Translation != [2]float64{-4, 7.5} || !d.HasOrigin || d.Origin != [2]float64{120, 64.25} {
