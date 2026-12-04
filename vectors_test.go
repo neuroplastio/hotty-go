@@ -663,10 +663,21 @@ func eventView(e Event) map[string]any {
 	}
 	view["cut"] = e.Cut
 	if g := e.Gesture; g != nil {
-		view["gesture"] = map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
+		gesture := map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
+		if g.HasTranslation {
+			gesture["translation"] = g.Translation
+		}
+		if g.HasOrigin {
+			gesture["origin"] = g.Origin
+		}
+		view["gesture"] = gesture
 	}
 	if w := e.Wheel; w != nil {
-		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
+		wheel := map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
+		if w.HasOffset {
+			wheel["offset"] = w.Offset
+		}
+		view["wheel"] = wheel
 	}
 	if e.C != nil {
 		view["c"] = *e.C

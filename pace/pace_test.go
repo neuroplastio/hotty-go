@@ -772,3 +772,28 @@ func TestAPreciseDragendKeepsItsRelease(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestACoastendIsNotHeldAndAMergedWheelKeepsTheLastOffset(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	at := func(dx, x float64) hotty.Event {
+		w := wheel("s", dx, 0)
+		w.Wheel.Offset, w.Wheel.HasOffset = [2]float64{x, 20}, true
+		return w
+	}
+	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
+	if out := p.Pace(t0.Add(ms(1)), []hotty.Event{at(1, 10), at(2, 30)}, nil, Meta{}); len(out) != 0 {
+		t.Fatal(kinds(out))
+	}
+	coast := hotty.Event{Surface: "s", Kind: hotty.EventCoastEnd, Target: "w", Drag: &hotty.Drag{Translation: [2]float64{-80, 4}, HasTranslation: true}}
+	out := p.Pace(t0.Add(ms(2)), []hotty.Event{coast}, nil, Meta{})
+	if kinds(out) != "wheel:w coastend:w " {
+		t.Fatal(kinds(out))
+	}
+	if w := wire(t, out[0]).Wheel; w.DX != 3 || !w.HasOffset || w.Offset != [2]float64{30, 20} {
+		t.Fatal(w)
+	}
+	if d := wire(t, out[1]).Drag; !d.HasTranslation || d.Translation != [2]float64{-80, 4} {
+		t.Fatal(d)
+	}
+}

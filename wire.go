@@ -263,27 +263,36 @@ type gestureStartDetail struct {
 }
 
 // gestureDetail is a gesture's and a gestureend's: Scale and Rotation are
-// nil when absent, which reads as 1 and 0, the transform at the start.
+// nil when absent, which reads as 1 and 0, the transform at the start;
+// a gestureend also has the centre's translation and origin.
 type gestureDetail struct {
-	Scale    *float64 `msg:"scale,omitempty"`
-	Rotation *float64 `msg:"rotation,omitempty"`
-	C        *int     `msg:"c,omitempty"`
-	R        *int     `msg:"r,omitempty"`
-	X        *int     `msg:"x,omitempty"`
-	Y        *int     `msg:"y,omitempty"`
-	Fingers  int      `msg:"fingers"`
+	Scale    *float64  `msg:"scale,omitempty"`
+	Rotation *float64  `msg:"rotation,omitempty"`
+	C        *int      `msg:"c,omitempty"`
+	R        *int      `msg:"r,omitempty"`
+	X        *int      `msg:"x,omitempty"`
+	Y        *int      `msg:"y,omitempty"`
+	Fingers  int       `msg:"fingers"`
+	Tr       []float64 `msg:"translation,omitempty"`
+	Origin   []float64 `msg:"origin,omitempty"`
 }
 
 type wheelDetail struct {
-	DX      float64 `msg:"dx"`
-	DY      float64 `msg:"dy"`
-	C       *int    `msg:"c,omitempty"`
-	R       *int    `msg:"r,omitempty"`
-	X       *int    `msg:"x,omitempty"`
-	Y       *int    `msg:"y,omitempty"`
-	Mods    int     `msg:"mods,omitempty"`
-	Pointer string  `msg:"pointer,omitempty"`
-	Precise bool    `msg:"precise"`
+	DX      float64   `msg:"dx"`
+	DY      float64   `msg:"dy"`
+	C       *int      `msg:"c,omitempty"`
+	R       *int      `msg:"r,omitempty"`
+	X       *int      `msg:"x,omitempty"`
+	Y       *int      `msg:"y,omitempty"`
+	Mods    int       `msg:"mods,omitempty"`
+	Pointer string    `msg:"pointer,omitempty"`
+	Precise bool      `msg:"precise"`
+	Off     []float64 `msg:"offset,omitempty"`
+}
+
+// coastDetail is a coastend's: where the coast stopped.
+type coastDetail struct {
+	Tr []float64 `msg:"translation,omitempty"`
 }
 
 type pointerDetail struct {

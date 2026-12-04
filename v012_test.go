@@ -20,6 +20,13 @@ func TestFeedbackWire(t *testing.T) {
 		{Surface: "b", Kind: EventScrollSnapChanging, Target: "card", Snap: &Snap{To: "right"}},
 		{Surface: "b", Kind: EventScrollSnapChange, Target: "pages", Snap: &Snap{Block: "p2", Inline: "c1"}},
 		{Surface: "b", Kind: EventScrollSnapChange, Target: "pages", Snap: &Snap{}},
+		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{Translation: [2]float64{-310.25, 42}, HasTranslation: true}},
+		{Surface: "b", Kind: EventCoastEnd, Target: "world", Drag: &Drag{}},
+		{Surface: "b", Kind: EventGestureEnd, Target: "world", Gesture: &Gesture{Col: 6, Row: 1, Scale: 2.25, Rotation: 0, Fingers: 1,
+			Translation: [2]float64{12.5, -3}, HasTranslation: true, Origin: [2]float64{140, 96.5}, HasOrigin: true}},
+		{Surface: "b", Kind: EventWheel, Target: "world", Mods: ModCtrl, Wheel: &Wheel{DY: -120, Col: 4, Row: 2,
+			Offset: [2]float64{88.5, 40}, HasOffset: true}},
+		{Surface: "b", Kind: EventWheel, Target: "world", Wheel: &Wheel{DX: 3, DY: 1.5, Col: 4, Row: 2, Precise: true}},
 	} {
 		got, ok := EventOf(decodeOne(t, EncodeEvent(e)))
 		got.Detail = nil
@@ -56,5 +63,41 @@ func TestFeedbackDetails(t *testing.T) {
 	sn, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", "scrollsnapchange"}, {"t", "pages"}}, `{"inline":"c3"}`))
 	if sn.Snap == nil || *sn.Snap != (Snap{Inline: "c3"}) {
 		t.Errorf("a scrollsnapchange: %+v", sn.Snap)
+	}
+}
+
+// A coastend reads where the coast stopped; a gestureend its centre's
+// translation and origin; a wheel the pointer's offset. A pair that is not
+// two floats is read without it, and a 0.11 host's details have none.
+func TestCanvasDetails(t *testing.T) {
+	ev := func(kind, target, detail string) Event {
+		e, _ := EventOf(host(Control{{"a", "ev"}, {"s", "b"}, {"e", kind}, {"t", target}}, detail))
+		return e
+	}
+	if c := ev("coastend", "world", `{"translation":[-12.5,300.0]}`); c.Drag == nil || !c.Drag.HasTranslation || c.Drag.Translation != [2]float64{-12.5, 300} {
+		t.Errorf("a coastend: %+v", c.Drag)
+	}
+	if c := ev("coastend", "world", `{"translation":[1.5]}`); c.Drag == nil || c.Drag.HasTranslation {
+		t.Errorf("a coastend with a short pair: %+v", c.Drag)
+	}
+	g := ev("gestureend", "world", `{"c":1,"r":1,"scale":2.0,"rotation":0.0,"fingers":1,"translation":[-4.0,7.5],"origin":[120.0,64.25]}`)
+	if d := g.Gesture; d == nil || d.Scale != 2 || !d.HasTranslation || d.Translation != [2]float64{-4, 7.5} || !d.HasOrigin || d.Origin != [2]float64{120, 64.25} {
+		t.Errorf("a gestureend with translation and origin: %+v", g.Gesture)
+	}
+	g = ev("gestureend", "world", `{"c":1,"r":1,"fingers":1,"translation":[1.0,2.0,3.0],"origin":[]}`)
+	if d := g.Gesture; d == nil || d.HasTranslation || d.HasOrigin {
+		t.Errorf("a gestureend with bad pairs: %+v", g.Gesture)
+	}
+	g = ev("gestureend", "world", `{"c":1,"r":1,"fingers":1}`)
+	if d := g.Gesture; d == nil || d.HasTranslation || d.HasOrigin {
+		t.Errorf("a 0.11 gestureend: %+v", g.Gesture)
+	}
+	w := ev("wheel", "world", `{"dx":0.0,"dy":-100.0,"c":3,"r":2,"mods":4,"precise":false,"offset":[33.5,18.0]}`)
+	if d := w.Wheel; d == nil || d.DY != -100 || !d.HasOffset || d.Offset != [2]float64{33.5, 18} {
+		t.Errorf("a wheel with offset: %+v", w.Wheel)
+	}
+	w = ev("wheel", "world", `{"dx":0.0,"dy":-100.0,"c":3,"r":2,"precise":false,"offset":[33.5]}`)
+	if d := w.Wheel; d == nil || d.HasOffset {
+		t.Errorf("a wheel with a short offset: %+v", w.Wheel)
 	}
 }

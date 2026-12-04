@@ -48,6 +48,11 @@ const (
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
 
+	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
+	// drag in its data-on and data-coast: Event.Drag.Translation is where
+	// it stopped, counted as a dragend's is. A coast that rests sends none.
+	EventCoastEnd = "coastend"
+
 	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
 	// kind in its data-on: Event.Snap says which targets.
 	EventScrollSnapChanging = "scrollsnapchanging" // while a scroll moves, the target it would rest on changed; or, while an element with data-release is dragged, the to a release would give
@@ -142,7 +147,8 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's.
+	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
+	// only Translation.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
@@ -311,8 +317,9 @@ type Drag struct {
 	// to the release, across and down, in the surface's CSS pixels; and
 	// Velocity how fast it moved as it was let go, in CSS pixels per
 	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
-	// were at a cut (SPEC §9.1). HasTranslation and HasVelocity say whether
-	// the detail has them, each a pair of floats.
+	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
+	// coast stopped, counted the same way (SPEC §9.11). HasTranslation and
+	// HasVelocity say whether the detail has them, each a pair of floats.
 	Translation, Velocity       [2]float64
 	HasTranslation, HasVelocity bool
 	// To is where the release settled, in a dragend of an element with
@@ -343,6 +350,15 @@ type Gesture struct {
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
+	// Translation is how far the fingers' centre moved since the
+	// gesturestart, across and down, in the surface's CSS pixels; and
+	// Origin where the centre was at the gesturestart, in CSS pixels from
+	// the element's border box's top left as the document lays it out,
+	// before any transform: in a gestureend, as a dragend's
+	// Drag.Translation (SPEC §9.11). HasTranslation and HasOrigin say
+	// whether the detail has them, each a pair of floats.
+	Translation, Origin       [2]float64
+	HasTranslation, HasOrigin bool
 }
 
 // Wheel is a wheel over an element that takes it (SPEC §9.9): the modifier
@@ -363,6 +379,13 @@ type Wheel struct {
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.
 	Precise bool
+	// Offset is the pointer in the element, as a WheelEvent's offsetX and
+	// offsetY: in CSS pixels from its border box's top left as the
+	// document lays it out, before any transform, for an element with
+	// data-wheel="move" (SPEC §9.9). HasOffset says whether the detail has
+	// it, a pair of floats.
+	Offset    [2]float64
+	HasOffset bool
 }
 
 // EventOf returns the message as an event, if it is one, its detail read
@@ -492,6 +515,12 @@ func readDetail(e *Event) {
 			if d.Rotation != nil {
 				e.Gesture.Rotation = *d.Rotation
 			}
+			if len(d.Tr) == 2 {
+				e.Gesture.Translation, e.Gesture.HasTranslation = [2]float64(d.Tr), true
+			}
+			if len(d.Origin) == 2 {
+				e.Gesture.Origin, e.Gesture.HasOrigin = [2]float64(d.Origin), true
+			}
 		}
 	case EventWheel:
 		var d wheelDetail
@@ -500,6 +529,17 @@ func readDetail(e *Event) {
 			if d.C != nil && d.R != nil {
 				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, Col: *d.C, Row: *d.R, Precise: d.Precise}
 				e.Wheel.X, e.Wheel.Y, e.Wheel.HasX, e.Wheel.HasY = stepsOf(d.X, d.Y)
+				if len(d.Off) == 2 {
+					e.Wheel.Offset, e.Wheel.HasOffset = [2]float64(d.Off), true
+				}
+			}
+		}
+	case EventCoastEnd:
+		var d coastDetail
+		if decodeBody(b, &d) {
+			e.Drag = &Drag{}
+			if len(d.Tr) == 2 {
+				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
 			}
 		}
 	case EventPointer:
@@ -751,14 +791,34 @@ func detailOf(e Event) []byte {
 		if e.Kind == EventGestureStart {
 			d = &gestureStartDetail{C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
 		} else {
-			d = &gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
+			gd := gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
+			if g.HasTranslation {
+				gd.Tr = g.Translation[:]
+			}
+			if g.HasOrigin {
+				gd.Origin = g.Origin[:]
+			}
+			d = &gd
 		}
 	case EventWheel:
 		w := e.Wheel
 		if w == nil {
 			return nil
 		}
-		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
+		wd := wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise}
+		if w.HasOffset {
+			wd.Off = w.Offset[:]
+		}
+		d = &wd
+	case EventCoastEnd:
+		if e.Drag == nil {
+			return nil
+		}
+		var cd coastDetail
+		if e.Drag.HasTranslation {
+			cd.Tr = e.Drag.Translation[:]
+		}
+		d = &cd
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil

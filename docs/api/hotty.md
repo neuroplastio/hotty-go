@@ -320,7 +320,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventScrollSnapChanging"></a><a id="EventScrollSnapChange"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventCoastEnd"></a><a id="EventScrollSnapChanging"></a><a id="EventScrollSnapChange"></a>
 
 ```go
 const (
@@ -360,6 +360,11 @@ const (
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
+
+	// EventCoastEnd is a coast cut short (SPEC §9.11), on an element with
+	// drag in its data-on and data-coast: Event.Drag.Translation is where
+	// it stopped, counted as a dragend's is. A coast that rests sends none.
+	EventCoastEnd = "coastend"
 
 	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
 	// kind in its data-on: Event.Snap says which targets.
@@ -1513,8 +1518,9 @@ type Drag struct {
 	// to the release, across and down, in the surface's CSS pixels; and
 	// Velocity how fast it moved as it was let go, in CSS pixels per
 	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
-	// were at a cut (SPEC §9.1). HasTranslation and HasVelocity say whether
-	// the detail has them, each a pair of floats.
+	// were at a cut (SPEC §9.1). In a coastend, Translation is where the
+	// coast stopped, counted the same way (SPEC §9.11). HasTranslation and
+	// HasVelocity say whether the detail has them, each a pair of floats.
 	Translation, Velocity       [2]float64
 	HasTranslation, HasVelocity bool
 	// To is where the release settled, in a dragend of an element with
@@ -1628,7 +1634,8 @@ type Event struct {
 	Link *Link
 	// FitRows is the rows a fit says the document needs now.
 	FitRows int
-	// Drag is a dragstart's, a drag's or a dragend's.
+	// Drag is a dragstart's, a drag's or a dragend's; a coastend's has
+	// only Translation.
 	Drag *Drag
 	// Step is where in t the pointer was, for a t with data-steps (SPEC
 	// §9, Steps): in a click, a press, an auxclick and a contextmenu from
@@ -1793,6 +1800,15 @@ type Gesture struct {
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
+	// Translation is how far the fingers' centre moved since the
+	// gesturestart, across and down, in the surface's CSS pixels; and
+	// Origin where the centre was at the gesturestart, in CSS pixels from
+	// the element's border box's top left as the document lays it out,
+	// before any transform: in a gestureend, as a dragend's
+	// Drag.Translation (SPEC §9.11). HasTranslation and HasOrigin say
+	// whether the detail has them, each a pair of floats.
+	Translation, Origin       [2]float64
+	HasTranslation, HasOrigin bool
 }
 ```
 
@@ -2881,6 +2897,13 @@ type Wheel struct {
 	// free-spinning wheel, and false for a wheel's notches: a canvas zooms
 	// on notches, and on ModCtrl, and pans on pixels.
 	Precise bool
+	// Offset is the pointer in the element, as a WheelEvent's offsetX and
+	// offsetY: in CSS pixels from its border box's top left as the
+	// document lays it out, before any transform, for an element with
+	// data-wheel="move" (SPEC §9.9). HasOffset says whether the detail has
+	// it, a pair of floats.
+	Offset    [2]float64
+	HasOffset bool
 }
 ```
 
