@@ -237,6 +237,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *Size) DecodeMsg(dc *msgp.Reader) (err error)`](#Size.DecodeMsg)
   - [`func (z Size) EncodeMsg(en *msgp.Writer) (err error)`](#Size.EncodeMsg)
   - [`func (z Size) Msgsize() (s int)`](#Size.Msgsize)
+- [`type Snap`](#Snap)
 - [`type Step`](#Step)
 - [`type TouchArea`](#TouchArea)
   - [`func TouchOf(m Message) ([]TouchArea, error)`](#TouchOf)
@@ -319,7 +320,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventScrollSnapChanging"></a><a id="EventScrollSnapChange"></a>
 
 ```go
 const (
@@ -359,6 +360,11 @@ const (
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
+
+	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
+	// kind in its data-on: Event.Snap says which targets.
+	EventScrollSnapChanging = "scrollsnapchanging" // while a scroll moves, the target it would rest on changed; or, while an element with data-release is dragged, the to a release would give
+	EventScrollSnapChange   = "scrollsnapchange"   // the scroll came to rest on another target than it last rested on
 )
 ```
 
@@ -1503,6 +1509,18 @@ type Drag struct {
 	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
 	// a mouse, a touch, and a host that can't read it.
 	Pressure []float64
+	// Translation is how far the pointer moved from where the drag began
+	// to the release, across and down, in the surface's CSS pixels; and
+	// Velocity how fast it moved as it was let go, in CSS pixels per
+	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
+	// were at a cut (SPEC §9.1). HasTranslation and HasVelocity say whether
+	// the detail has them, each a pair of floats.
+	Translation, Velocity       [2]float64
+	HasTranslation, HasVelocity bool
+	// To is where the release settled, in a dragend of an element with
+	// data-release's dismiss or notches: "left", "right", "up", "down" or
+	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
+	To string
 }
 ```
 
@@ -1628,6 +1646,8 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
+	// Snap is a scrollsnapchanging's or a scrollsnapchange's (SPEC §9.12).
+	Snap *Snap
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -1767,16 +1787,16 @@ type Gesture struct {
 	X, Y       int
 	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
-	// Angle how far they have turned since, in degrees, clockwise, counted
-	// on past a whole turn: 1 and 0 in a gesturestart.
-	Scale, Angle float64
+	// Rotation how far they have turned since, in degrees, clockwise,
+	// counted on past a whole turn: 1 and 0 in a gesturestart.
+	Scale, Rotation float64
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
 }
 ```
 
-Gesture is where a gesture's centre is and its transform since the start (SPEC §9.8). Each gesture carries the whole transform, never a step: a program applies Scale about the centre where the gesture began, Angle, and the centre's move, to the view it had at the start.
+Gesture is where a gesture's centre is and its transform since the start (SPEC §9.8). Each gesture carries the whole transform, never a step: a program applies Scale about the centre where the gesture began, Rotation, and the centre's move, to the view it had at the start.
 
 ## <a id="HitCell"></a>type HitCell
 
@@ -2756,6 +2776,18 @@ func (z Size) Msgsize() (s int)
 ```
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+
+## <a id="Snap"></a>type Snap
+
+```go
+type Snap struct {
+	Block, Inline string
+	// To is where a release would settle, as a dragend's Drag.To says it.
+	To string
+}
+```
+
+Snap is what a scroll snap event reports (SPEC §9.12): the id of the snap target along each axis, empty where there is none or it has no id, and, from an element with data-release, where a release would settle.
 
 ## <a id="Step"></a>type Step
 

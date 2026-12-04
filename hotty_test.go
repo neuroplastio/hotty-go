@@ -740,7 +740,7 @@ func TestEncodeEvent(t *testing.T) {
 		{Surface: "g", Kind: EventDrag, Target: "fb", Finger: 1, HasFinger: true, Drag: &Drag{Col: 5, Row: 0}},
 		{Surface: "g", Kind: EventDragEnd, Finger: 1, HasFinger: true, Cut: true, Drag: &Drag{Col: 3, Row: 1}},
 		{Surface: "g", Kind: EventGestureStart, Target: "map", Mods: ModCtrl, Pointer: PointerTouch, Gesture: &Gesture{Col: 5, Row: 1, X: x, Y: y, HasX: true, HasY: true, Scale: 1, Fingers: 2}},
-		{Surface: "g", Kind: EventGesture, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Angle: -22.5, Fingers: 3}},
+		{Surface: "g", Kind: EventGesture, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1.5, Rotation: -22.5, Fingers: 3}},
 		{Surface: "g", Kind: EventGestureEnd, Target: "map", Gesture: &Gesture{Col: 6, Row: 1, Scale: 1, Fingers: 2}},
 		{Surface: "g", Kind: EventWheel, Target: "cv", Mods: ModCtrl, Pointer: PointerMouse, Wheel: &Wheel{DY: -40.5, Col: 3, Y: y, HasY: true, Precise: true}},
 		{Surface: "g", Kind: EventWheel, Target: "cv", Wheel: &Wheel{DX: 8, Col: 1, Row: 1}},

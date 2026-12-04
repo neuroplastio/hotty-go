@@ -1,13 +1,14 @@
 // Package pace paces a surface's frequent events by the program's answers,
 // as a host does for a surface placed with pace=1 (SPEC §9.10). While a
 // surface has its window of rounds out, its next drag, move, wheel,
-// gesture, hover, caret, view, fit and input are held, and merged, until a
-// command to the surface carries an ack that covers a round (a=ready when
-// nothing changed). The terminal's stream, the events with no surface, is
-// paced the same way after an a=edit with pace=1: its held kind is a
-// repeated command, merged with Times. Every other event, and anything the
-// host writes to the program's input (Flush), sends what is held first,
-// for every surface and the stream, so a merged event never jumps one.
+// gesture, hover, caret, view, fit, input and scrollsnapchanging are held,
+// and merged, until a command to the surface carries an ack that covers a
+// round (a=ready when nothing changed). The terminal's stream, the events
+// with no surface, is paced the same way after an a=edit with pace=1: its
+// held kind is a repeated command, merged with Times. Every other event,
+// and anything the host writes to the program's input (Flush), sends what
+// is held first, for every surface and the stream, so a merged event never
+// jumps one.
 //
 // The pacer counts the events it sends each surface, and the stream, as
 // the program's acks count them: every event with the surface's s from
@@ -46,7 +47,7 @@ const DefaultFrame = time.Second / 60
 var held = [...]string{
 	hotty.EventDrag, hotty.EventMove, hotty.EventWheel, hotty.EventGesture,
 	hotty.EventHover, hotty.EventCaret, hotty.EventView, hotty.EventFit,
-	hotty.EventInput,
+	hotty.EventInput, hotty.EventScrollSnapChanging,
 }
 
 // isHeld reports whether e is of a held kind: on a surface, one of held;

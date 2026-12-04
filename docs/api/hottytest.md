@@ -552,7 +552,7 @@ GestureEnd ends the gesture, fewer than two fingers left or the touchpad's pinch
 func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string) error
 ```
 
-GestureStart starts a gesture (SPEC §9.8) on the nearest element from the one with an id outward with gesture in its data-on, by the pointer the test uses (UsePointer): PointerTouch for two fingers or more, PointerMouse for a touchpad's pinch. g says where the fingers' centre is: its cell, its step on an element with data-steps (each axis it counts, clamped, whatever HasX and HasY say), and the fingers down; its Scale and Angle are the start's, 1 and 0, whatever g says. It sends gesturestart with the modifier keys held, after a dragend with cut for each finger's drag on the surface, which the gesture takes over.
+GestureStart starts a gesture (SPEC §9.8) on the nearest element from the one with an id outward with gesture in its data-on, by the pointer the test uses (UsePointer): PointerTouch for two fingers or more, PointerMouse for a touchpad's pinch. g says where the fingers' centre is: its cell, its step on an element with data-steps (each axis it counts, clamped, whatever HasX and HasY say), and the fingers down; its Scale and Rotation are the start's, 1 and 0, whatever g says. It sends gesturestart with the modifier keys held, after a dragend with cut for each finger's drag on the surface, which the gesture takes over.
 
 ErrNoReport, and no gesture, where no element with an id opts in, and in a 0.9 session, which reads no gesture in data-on; ErrDragging while a gesture is in progress.
 

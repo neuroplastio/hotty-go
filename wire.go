@@ -247,6 +247,9 @@ type dragEndDetail struct {
 	Cut    bool      `msg:"cut,omitempty"`
 	Pts    []Point   `msg:"pts,omitempty"`
 	Pr     []float64 `msg:"pressure,omitempty"`
+	Tr     []float64 `msg:"translation,omitempty"`
+	V      []float64 `msg:"velocity,omitempty"`
+	To     string    `msg:"to,omitempty"`
 }
 
 type gestureStartDetail struct {
@@ -259,16 +262,16 @@ type gestureStartDetail struct {
 	Pointer string `msg:"pointer,omitempty"`
 }
 
-// gestureDetail is a gesture's and a gestureend's: Scale and Angle are
+// gestureDetail is a gesture's and a gestureend's: Scale and Rotation are
 // nil when absent, which reads as 1 and 0, the transform at the start.
 type gestureDetail struct {
-	Scale   *float64 `msg:"scale,omitempty"`
-	Angle   *float64 `msg:"angle,omitempty"`
-	C       *int     `msg:"c,omitempty"`
-	R       *int     `msg:"r,omitempty"`
-	X       *int     `msg:"x,omitempty"`
-	Y       *int     `msg:"y,omitempty"`
-	Fingers int      `msg:"fingers"`
+	Scale    *float64 `msg:"scale,omitempty"`
+	Rotation *float64 `msg:"rotation,omitempty"`
+	C        *int     `msg:"c,omitempty"`
+	R        *int     `msg:"r,omitempty"`
+	X        *int     `msg:"x,omitempty"`
+	Y        *int     `msg:"y,omitempty"`
+	Fingers  int      `msg:"fingers"`
 }
 
 type wheelDetail struct {
@@ -315,6 +318,14 @@ type viewArea struct {
 	R *int `msg:"r,omitempty"`
 	W *int `msg:"w,omitempty"`
 	H *int `msg:"h,omitempty"`
+}
+
+// snapDetail is a scrollsnapchanging's and a scrollsnapchange's: the ids
+// of the snap targets along each axis, and a release's choice.
+type snapDetail struct {
+	Block  string `msg:"block,omitempty"`
+	Inline string `msg:"inline,omitempty"`
+	To     string `msg:"to,omitempty"`
 }
 
 type commandDetail struct {

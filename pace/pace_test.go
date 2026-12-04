@@ -731,3 +731,44 @@ func TestAPointCountsFromThePressAndAnAxisWithoutStepsIsZero(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSnapChangingIsHeldAsTheLastAndASnapChangeIsNot(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	snap := func(kind, block string) hotty.Event {
+		return hotty.Event{Surface: "s", Kind: kind, Target: "sheet", Snap: &hotty.Snap{Block: block}}
+	}
+	p.Pace(t0, []hotty.Event{drag("s", "a", 1)}, nil, Meta{})
+	out := p.Pace(t0.Add(ms(1)), []hotty.Event{
+		snap(hotty.EventScrollSnapChanging, "half"), snap(hotty.EventScrollSnapChanging, "full"),
+	}, nil, Meta{})
+	if len(out) != 0 {
+		t.Fatal(kinds(out))
+	}
+	out = p.Pace(t0.Add(ms(2)), []hotty.Event{snap(hotty.EventScrollSnapChange, "full")}, nil, Meta{})
+	if kinds(out) != "scrollsnapchanging:sheet scrollsnapchange:sheet " || wire(t, out[0]).Snap.Block != "full" {
+		t.Fatal(kinds(out))
+	}
+}
+
+func TestAPreciseDragendKeepsItsRelease(t *testing.T) {
+	var p Pacer
+	placed(t, &p, "s", hotty.On)
+	precise := func(s, t string) bool { return s == "s" && t == "a" }
+	start := hotty.Event{Surface: "s", Kind: hotty.EventDragStart, Target: "a", Drag: &hotty.Drag{}}
+	p.Pace(t0, []hotty.Event{start}, precise, Meta{})
+	end := drag("s", "a", 6)
+	end.Kind = hotty.EventDragEnd
+	end.Drag.Translation, end.Drag.HasTranslation = [2]float64{-40, 2.5}, true
+	end.Drag.Velocity, end.Drag.HasVelocity = [2]float64{-1.5, 0}, true
+	end.Drag.To = "left"
+	end = wire(t, end)
+	out := p.Pace(t0.Add(ms(5)), []hotty.Event{end}, precise, Meta{})
+	if kinds(out) != "dragend:a " {
+		t.Fatal(kinds(out))
+	}
+	d := wire(t, out[0]).Drag
+	if !d.HasTranslation || d.Translation != [2]float64{-40, 2.5} || !d.HasVelocity || d.Velocity != [2]float64{-1.5, 0} || d.To != "left" || len(d.Points) != 1 {
+		t.Fatal(d)
+	}
+}

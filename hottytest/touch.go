@@ -164,10 +164,10 @@ type gesture struct {
 // the test uses (UsePointer): PointerTouch for two fingers or more,
 // PointerMouse for a touchpad's pinch. g says where the fingers' centre is:
 // its cell, its step on an element with data-steps (each axis it counts,
-// clamped, whatever HasX and HasY say), and the fingers down; its Scale and Angle are the
-// start's, 1 and 0, whatever g says. It sends gesturestart with the
-// modifier keys held, after a dragend with cut for each finger's drag on
-// the surface, which the gesture takes over.
+// clamped, whatever HasX and HasY say), and the fingers down; its Scale and
+// Rotation are the start's, 1 and 0, whatever g says. It sends gesturestart
+// with the modifier keys held, after a dragend with cut for each finger's
+// drag on the surface, which the gesture takes over.
 //
 // ErrNoReport, and no gesture, where no element with an id opts in, and in
 // a 0.9 session, which reads no gesture in data-on; ErrDragging while a
@@ -208,7 +208,7 @@ func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string)
 	}
 	gs := &gesture{s: s, id: gid, n: steps(on)}
 	h.gesture = gs
-	g.Scale, g.Angle = 1, 0
+	g.Scale, g.Rotation = 1, 0
 	gs.last = gs.place(g)
 	ev := hotty.Event{Surface: s.name, Target: gid, Kind: hotty.EventGestureStart, Mods: modBits(keys), Pointer: kind}
 	ev.Gesture = &gs.last

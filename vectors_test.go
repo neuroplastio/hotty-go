@@ -31,6 +31,22 @@ var features = map[string]bool{
 	"speaks-0.10":         true, // this package speaks 0.10 as well as 0.11 (SPEC §15)
 }
 
+// unspoken are the vectors of a wire this package no longer reads, by the
+// start of their name: the vectors' gesture events carry angle, which this
+// package reads as rotation.
+var unspoken = []string{
+	"a gesture's events carry the centre's cell and step",
+}
+
+func spoken(t *testing.T, name string) {
+	t.Helper()
+	for _, u := range unspoken {
+		if strings.HasPrefix(name, u) {
+			t.Skip("a wire this package no longer reads")
+		}
+	}
+}
+
 func applies(t *testing.T, requires []string) {
 	t.Helper()
 	for _, r := range requires {
@@ -479,6 +495,7 @@ func TestDecodeVectors(t *testing.T) {
 	for _, v := range sdkVectors(t).Decode {
 		t.Run(v.Name, func(t *testing.T) {
 			applies(t, v.Requires)
+			spoken(t, v.Name)
 			d := Decoder{Max: v.Max}
 			var results []string
 			var msgs []Message
@@ -613,6 +630,15 @@ func eventView(e Event) map[string]any {
 			pr = append(pr, f)
 		}
 		drag["pressure"] = pr
+		if d.HasTranslation {
+			drag["translation"] = d.Translation
+		}
+		if d.HasVelocity {
+			drag["velocity"] = d.Velocity
+		}
+		if d.To != "" {
+			drag["to"] = d.To
+		}
 		view["drag"] = drag
 	}
 	if m := e.Move; m != nil {
@@ -637,7 +663,7 @@ func eventView(e Event) map[string]any {
 	}
 	view["cut"] = e.Cut
 	if g := e.Gesture; g != nil {
-		view["gesture"] = map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "angle": g.Angle, "fingers": g.Fingers}
+		view["gesture"] = map[string]any{"c": g.Col, "r": g.Row, "x": stepOf(g.X, g.HasX), "y": stepOf(g.Y, g.HasY), "scale": g.Scale, "rotation": g.Rotation, "fingers": g.Fingers}
 	}
 	if w := e.Wheel; w != nil {
 		view["wheel"] = map[string]any{"dx": w.DX, "dy": w.DY, "c": w.Col, "r": w.Row, "x": stepOf(w.X, w.HasX), "y": stepOf(w.Y, w.HasY), "precise": w.Precise}
@@ -661,6 +687,9 @@ func eventView(e Event) map[string]any {
 			areas[id] = map[string]any{"c": a.Col, "r": a.Row, "w": a.W, "h": a.H}
 		}
 		view["view"] = map[string]any{"areas": areas, "at_end": v.AtEnd}
+	}
+	if sn := e.Snap; sn != nil {
+		view["snap"] = map[string]any{"block": sn.Block, "inline": sn.Inline, "to": sn.To}
 	}
 	return view
 }

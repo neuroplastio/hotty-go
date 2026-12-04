@@ -47,6 +47,11 @@ const (
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
+
+	// Scroll snap (SPEC §9.12), on a scroll container with an id and the
+	// kind in its data-on: Event.Snap says which targets.
+	EventScrollSnapChanging = "scrollsnapchanging" // while a scroll moves, the target it would rest on changed; or, while an element with data-release is dragged, the to a release would give
+	EventScrollSnapChange   = "scrollsnapchange"   // the scroll came to rest on another target than it last rested on
 )
 
 // The kinds of pointer, as Pointer Events name them (SPEC §9), in
@@ -155,6 +160,8 @@ type Event struct {
 	Hover *Hover
 	// View is a view's (SPEC §9.5).
 	View *View
+	// Snap is a scrollsnapchanging's or a scrollsnapchange's (SPEC §9.12).
+	Snap *Snap
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -263,6 +270,15 @@ type View struct {
 	AtEnd bool
 }
 
+// Snap is what a scroll snap event reports (SPEC §9.12): the id of the
+// snap target along each axis, empty where there is none or it has no id,
+// and, from an element with data-release, where a release would settle.
+type Snap struct {
+	Block, Inline string
+	// To is where a release would settle, as a dragend's Drag.To says it.
+	To string
+}
+
 // Drag is where a drag's pointer is (SPEC §9.1); the modifier keys held
 // are the event's Mods.
 type Drag struct {
@@ -291,12 +307,24 @@ type Drag struct {
 	// Pressure is a pen's pressure at each of Points, from 0 to 1: nil for
 	// a mouse, a touch, and a host that can't read it.
 	Pressure []float64
+	// Translation is how far the pointer moved from where the drag began
+	// to the release, across and down, in the surface's CSS pixels; and
+	// Velocity how fast it moved as it was let go, in CSS pixels per
+	// millisecond, [0, 0] for a pointer held still: in a dragend, as they
+	// were at a cut (SPEC §9.1). HasTranslation and HasVelocity say whether
+	// the detail has them, each a pair of floats.
+	Translation, Velocity       [2]float64
+	HasTranslation, HasVelocity bool
+	// To is where the release settled, in a dragend of an element with
+	// data-release's dismiss or notches: "left", "right", "up", "down" or
+	// "start" for dismiss, the notch as written for notches (SPEC §9.11).
+	To string
 }
 
 // Gesture is where a gesture's centre is and its transform since the
 // start (SPEC §9.8). Each gesture carries the whole transform, never a
 // step: a program applies Scale about the centre where the gesture began,
-// Angle, and the centre's move, to the view it had at the start.
+// Rotation, and the centre's move, to the view it had at the start.
 type Gesture struct {
 	// Col and Row are the surface's cell under the fingers' centre,
 	// counted as a drag's are, on past its edges: in a gesturestart where
@@ -309,9 +337,9 @@ type Gesture struct {
 	X, Y       int
 	HasX, HasY bool
 	// Scale is the fingers' spread over their spread at the start, and
-	// Angle how far they have turned since, in degrees, clockwise, counted
-	// on past a whole turn: 1 and 0 in a gesturestart.
-	Scale, Angle float64
+	// Rotation how far they have turned since, in degrees, clockwise,
+	// counted on past a whole turn: 1 and 0 in a gesturestart.
+	Scale, Rotation float64
 	// Fingers is how many fingers are down; a gestureend counts the one
 	// that lifted. A touchpad's pinch has 2.
 	Fingers int
@@ -436,7 +464,13 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
-			e.Drag.Points, e.Drag.Pressure = d.Pts, d.Pr
+			e.Drag.Points, e.Drag.Pressure, e.Drag.To = d.Pts, d.Pr, d.To
+			if len(d.Tr) == 2 {
+				e.Drag.Translation, e.Drag.HasTranslation = [2]float64(d.Tr), true
+			}
+			if len(d.V) == 2 {
+				e.Drag.Velocity, e.Drag.HasVelocity = [2]float64(d.V), true
+			}
 		}
 	case EventGestureStart:
 		var d gestureStartDetail
@@ -455,8 +489,8 @@ func readDetail(e *Event) {
 			if d.Scale != nil {
 				e.Gesture.Scale = *d.Scale
 			}
-			if d.Angle != nil {
-				e.Gesture.Angle = *d.Angle
+			if d.Rotation != nil {
+				e.Gesture.Rotation = *d.Rotation
 			}
 		}
 	case EventWheel:
@@ -482,6 +516,11 @@ func readDetail(e *Event) {
 					e.View.Areas[id] = Area{Col: *a.C, Row: *a.R, W: *a.W, H: *a.H}
 				}
 			}
+		}
+	case EventScrollSnapChanging, EventScrollSnapChange:
+		var d snapDetail
+		if decodeBody(b, &d) {
+			e.Snap = &Snap{Block: d.Block, Inline: d.Inline, To: d.To}
 		}
 	case EventCommand:
 		var d commandDetail
@@ -692,7 +731,14 @@ func detailOf(e Event) []byte {
 		case EventDragStart:
 			d = &dragStartDetail{C: dd.C, R: dd.R, Mods: dd.Mods, Pointer: e.Pointer, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Button: e.Button}
 		case EventDragEnd:
-			d = &dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressure}
+			de := dragEndDetail{C: dd.C, R: dd.R, Mods: dd.Mods, X: dd.X, Y: dd.Y, TX: dd.TX, TY: dd.TY, Finger: dd.Finger, Cut: e.Cut, Pts: g.Points, Pr: g.Pressure, To: g.To}
+			if g.HasTranslation {
+				de.Tr = g.Translation[:]
+			}
+			if g.HasVelocity {
+				de.V = g.Velocity[:]
+			}
+			d = &de
 		default:
 			dd.Pts, dd.Pr = g.Points, g.Pressure
 			d = &dd
@@ -705,7 +751,7 @@ func detailOf(e Event) []byte {
 		if e.Kind == EventGestureStart {
 			d = &gestureStartDetail{C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers, Mods: e.Mods, Pointer: e.Pointer}
 		} else {
-			d = &gestureDetail{Scale: &g.Scale, Angle: &g.Angle, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
+			d = &gestureDetail{Scale: &g.Scale, Rotation: &g.Rotation, C: &g.Col, R: &g.Row, X: stepOf(g.X, g.HasX), Y: stepOf(g.Y, g.HasY), Fingers: g.Fingers}
 		}
 	case EventWheel:
 		w := e.Wheel
@@ -745,6 +791,11 @@ func detailOf(e Event) []byte {
 			in[id] = viewArea{C: &a.Col, R: &a.Row, W: &a.W, H: &a.H}
 		}
 		d = &viewDetail{In: in, End: e.View.AtEnd}
+	case EventScrollSnapChanging, EventScrollSnapChange:
+		if e.Snap == nil {
+			return nil
+		}
+		d = &snapDetail{Block: e.Snap.Block, Inline: e.Snap.Inline, To: e.Snap.To}
 	case EventCommand:
 		if e.Command == nil {
 			return nil
