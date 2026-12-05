@@ -554,7 +554,7 @@ func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string)
 
 GestureStart starts a gesture (SPEC §9.8) on the nearest element from the one with an id outward with gesture in its data-on, by the pointer the test uses (UsePointer): PointerTouch for two fingers or more, PointerMouse for a touchpad's pinch. g says where the fingers' centre is: its cell, its step on an element with data-steps (each axis it counts, clamped, whatever HasX and HasY say), and the fingers down; its Scale and Rotation are the start's, 1 and 0, whatever g says. It sends gesturestart with the modifier keys held, after a dragend with cut for each finger's drag on the surface, which the gesture takes over.
 
-ErrNoReport, and no gesture, where no element with an id opts in, and in a 0.9 session, which reads no gesture in data-on; ErrDragging while a gesture is in progress.
+ErrNoReport, and no gesture, where no element with an id opts in; ErrDragging while a gesture is in progress.
 
 ### <a id="Host.Hover"></a>func (*Host) Hover
 
@@ -819,8 +819,6 @@ func (h *Host) TouchDragStart(surface, id string, c, r int, keys ...string) (int
 
 TouchDragStart touches the element with an id at the surface's cell c, r with a finger that drags it (SPEC §9.1), with the modifier keys held, and returns the finger: the lowest number no finger that drags holds. The touch is a press like any other, then dragstart from the nearest element from it outward with drag in its data-on, then the keyboard, as DragStart; each of its events carries the finger (Event.Finger), and the dragstart PointerTouch. Other fingers may drag at the same time, on this surface or another, each with its own number: TouchDragMove and TouchDragEnd name it.
 
-In a 0.9 session a finger that touches while another drags ends that drag instead, with a dragend with no t (SPEC §9.1 of 0.9), and drags nothing itself: ErrNoReport. The events there carry no finger.
-
 ### <a id="Host.TouchDragStartStep"></a>func (*Host) TouchDragStartStep
 
 ```go
@@ -861,7 +859,7 @@ func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error
 
 Wheel turns the wheel, or scrolls a touchpad, over the element with an id (SPEC §9.9). w says how far, in CSS pixels, where the pointer is, its cell and its step on an element with data-steps (as GestureStart's), and whether the device scrolls by pixels. The nearest element from the one named outward with wheel in its data-on takes it: a wheel event with t, the modifier keys held, Ctrl included, and PointerMouse. This host sums nothing: one call is one frame's event.
 
-ErrNoReport, and no event, where no element with an id takes the wheel: it scrolls or goes on to the terminal (SPEC §5.3), as it does in a 0.9 session, which reads no wheel in data-on. On a detached surface, ErrDetached.
+ErrNoReport, and no event, where no element with an id takes the wheel: it scrolls or goes on to the terminal (SPEC §5.3). On a detached surface, ErrDetached.
 
 ### <a id="Host.WheelCells"></a>func (*Host) WheelCells
 

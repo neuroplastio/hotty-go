@@ -53,10 +53,6 @@ func (h *Host) pointed(kind string) {
 // the dragstart PointerTouch. Other fingers may drag at the same time, on
 // this surface or another, each with its own number: TouchDragMove and
 // TouchDragEnd name it.
-//
-// In a 0.9 session a finger that touches while another drags ends that
-// drag instead, with a dragend with no t (SPEC §9.1 of 0.9), and drags
-// nothing itself: ErrNoReport. The events there carry no finger.
 func (h *Host) TouchDragStart(surface, id string, c, r int, keys ...string) (int, error) {
 	return h.touchDragStart(surface, id, c, r, 0, 0, keys)
 }
@@ -170,9 +166,8 @@ type gesture struct {
 // with the modifier keys held, after a dragend with cut for each finger's
 // drag on the surface, which the gesture takes over.
 //
-// ErrNoReport, and no gesture, where no element with an id opts in, and in
-// a 0.9 session, which reads no gesture in data-on; ErrDragging while a
-// gesture is in progress.
+// ErrNoReport, and no gesture, where no element with an id opts in;
+// ErrDragging while a gesture is in progress.
 func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -296,9 +291,8 @@ func placeSteps(n [2]int, x, y int) (sx, sy int, hasX, hasY bool) {
 // nothing: one call is one frame's event.
 //
 // ErrNoReport, and no event, where no element with an id takes the wheel:
-// it scrolls or goes on to the terminal (SPEC §5.3), as it does in a 0.9
-// session, which reads no wheel in data-on. On a detached surface,
-// ErrDetached.
+// it scrolls or goes on to the terminal (SPEC §5.3). On a detached
+// surface, ErrDetached.
 func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()

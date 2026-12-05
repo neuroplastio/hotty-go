@@ -193,8 +193,8 @@ type Placement struct {
 	Backdrop bool
 	// Pace asks the host to pace the surface's frequent events by the
 	// program's answers (pace, SPEC §9.10): while a round of them is out,
-	// it holds the next drag, move, wheel, gesture, hover, caret, view, fit
-	// and input, and merges them, until a command to the surface carries
+	// it holds the next drag, move, wheel, gesture, aim, hover, caret, view,
+	// fit and input, and merges them, until a command to the surface carries
 	// an ack that covers the round. A program that sets it MUST answer
 	// each round it reads: the SDK layer's Acks count for it, and Ready
 	// answers when nothing else goes to the surface. It goes out after v.

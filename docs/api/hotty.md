@@ -1607,16 +1607,15 @@ type Event struct {
 	// Pointer is the kind of pointer that made the event (SPEC §9), as it
 	// came, a later kind included (PointerKind says how to take it): in a click, a
 	// press, a contextmenu, a dragstart, a gesturestart, a wheel, a move
-	// and a pointer. Empty from the keyboard, on a drag's drag and dragend and a
-	// gesture's gesture and gestureend, which belong to their start, and in
-	// a 0.9 session.
+	// and a pointer. Empty from the keyboard, and on the events that belong
+	// to a start: a drag's drag and dragend, and a gesture's gesture and
+	// gestureend.
 	Pointer string
 	// Finger is a touch's drag's finger, in its dragstart, drag and
 	// dragend: the lowest number no finger down held when it touched, so 0
 	// for the first (SPEC §9.1). HasFinger says whether the detail has
-	// one: false for a mouse's or a pen's drag, for every other event, and
-	// in a 0.9 session. A program pairs a drag's events by Surface and
-	// Finger.
+	// one: false for a mouse's or a pen's drag, and for every other event.
+	// A program pairs a drag's events by Surface and Finger.
 	Finger    int
 	HasFinger bool
 	// Cut is true on a dragend that something other than the release or
@@ -2379,8 +2378,8 @@ type Placement struct {
 	Backdrop bool
 	// Pace asks the host to pace the surface's frequent events by the
 	// program's answers (pace, SPEC §9.10): while a round of them is out,
-	// it holds the next drag, move, wheel, gesture, hover, caret, view, fit
-	// and input, and merges them, until a command to the surface carries
+	// it holds the next drag, move, wheel, gesture, aim, hover, caret, view,
+	// fit and input, and merges them, until a command to the surface carries
 	// an ack that covers the round. A program that sets it MUST answer
 	// each round it reads: the SDK layer's Acks count for it, and Ready
 	// answers when nothing else goes to the surface. It goes out after v.

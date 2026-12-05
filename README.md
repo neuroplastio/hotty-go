@@ -14,7 +14,7 @@ to it, and the program draws in cells. A key is named as
 names it (`ctrl+a`, `arrow_left`, `shift+g`; SPEC §10.4), and a host's
 replies and events carry msgpack bodies (SPEC §3.3).
 
-A 0.9 document puts a focused element's bindings in `data-keys` and
+A document puts a focused element's bindings in `data-keys` and
 bindings for its descendants in `data-keys-inner`. For example, put
 `hotty.TerminalKeys` in the `data-keys-inner` of the element holding the
 fields and use `hotty.Resolve(platform, hotty.ReaderInput, "", hotty.TerminalKeys)`
@@ -37,9 +37,16 @@ a pen's), and drop what a `hotty.EventDragEnd` with `Event.Cut` drew. `data-on="
 `hotty.EventGestureStart`, `EventGesture` and `EventGestureEnd`, each
 with the whole transform since the start in `Event.Gesture`, and
 `data-on="wheel"` brings `hotty.EventWheel`, CSS pixels in `Event.Wheel`,
-`Precise` for a touchpad's. A 0.9 host sends none of it: give a canvas
-keys or controls to zoom and pan there too. Style for touch with
+`Precise` for a touchpad's. A gesture's turn is `Gesture.Rotation`, which a
+0.11 host names `angle`. Not every host has fingers or a touchpad: give a
+canvas keys or controls to zoom and pan there too. Style for touch with
 `@media (pointer: coarse)`; no capability says it.
+
+A `hotty.EventDragEnd` carries where and how fast the drag was let go,
+`Event.Translation` and `Event.Velocity`, and a `hotty.EventGestureEnd` how
+far the fingers' centre moved and where it began, `Event.Translation` and
+`Event.Origin`, in CSS pixels, so a program commits a move without steps.
+A 0.11 host sends none of them: they are nil.
 
 A map with `data-on="drag gesture wheel"` and `touch-action: none` pans
 and zooms like this:
@@ -60,6 +67,20 @@ case hotty.EventGesture, hotty.EventGestureEnd:
 	m.view = m.start.ScaledAbout(g.Scale, g.Col, g.Row)
 }
 ```
+
+On a surface placed with `Pace`, a host whose features list
+`hotty.FeatureFeedback` moves what is dragged, pinched or wheeled itself
+until the program answers, as the document's `data-release`,
+`data-wheel="move"`, `data-zoom` and `data-ink` say, through
+`--hotty-translate-x` and the other properties of SPEC §9.11. The program
+answers `hotty.EventDragEnd`, `EventGestureEnd`, `EventWheelEnd` and
+`EventCoastCancel` with the delta that puts the element where
+`Event.Translation` or `Event.To` says, or with `hotty.Ready`, which sends it
+back. `aim` beside `drag` in `data-on`, under a `dismiss` or `snap`
+release, brings `hotty.EventAim`, where a release would settle, while the
+element is dragged. A `hottytea.Session`
+sends the `hotty.Ready` a program owes when it sends the surface nothing
+else; with `hottyterm`, call `Term.Ready`.
 
 `hottytest` speaks both versions. It applies focus fixup after document
 changes and can play clicks, context menus and drags, a finger's drag
