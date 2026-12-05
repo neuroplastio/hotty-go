@@ -69,7 +69,7 @@ func run(ctx context.Context, stdout, stderr io.Writer, open func() (*hottyterm.
 		fmt.Fprintln(stderr, "ask:", err)
 		return 1
 	}
-	in := &input{evs: t.Events(ctx), done: ctx.Done()}
+	in := &input{t: t, evs: t.Events(ctx), done: ctx.Done()}
 	var answers *form.Answers
 	if native {
 		answers = askSurface(ctx, t, in)
@@ -87,6 +87,7 @@ func run(ctx context.Context, stdout, stderr io.Writer, open func() (*hottyterm.
 
 // input is the terminal's events, read one at a time.
 type input struct {
+	t    *hottyterm.Term
 	evs  <-chan hottyterm.Event
 	done <-chan struct{}
 }
@@ -96,6 +97,9 @@ type input struct {
 func (in *input) next() (hottyterm.Event, bool) {
 	select {
 	case ev, ok := <-in.evs:
+		if ok {
+			in.t.Took(ev)
+		}
 		return ev, ok
 	case <-in.done:
 		return nil, false

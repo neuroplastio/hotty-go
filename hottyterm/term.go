@@ -125,8 +125,8 @@ type Term struct {
 	pointer  string // the kind of the last pointer event, "" before one
 	lateOpen bool   // a late answer may still come (Late)
 
-	// acks counts the events Events hands out and stamps what Send sends
-	// (SDK.md §4.9).
+	// acks counts the events the program took (Took) and stamps what Send
+	// sends (SDK.md §4.9).
 	acks hotty.Acks
 
 	// The input: a goroutine reads In and routes each event to the first
@@ -198,7 +198,7 @@ func (t *Term) Size() Size {
 
 // Send writes commands to the terminal in one write, so nothing the program
 // prints lands between them. Each command carries the ack of the events
-// Events has handed out (hotty.Acks.Stamp), so that it answers a paced
+// the program took (Took, hotty.Acks.Stamp), so that it answers a paced
 // surface, or the terminal's stream (SPEC §9.10).
 func (t *Term) Send(cmds ...string) error {
 	_, err := io.WriteString(t.Out, t.acks.Stamp(strings.Join(cmds, "")))
@@ -206,7 +206,7 @@ func (t *Term) Send(cmds ...string) error {
 }
 
 // Ready answers what the program has read and not yet answered: a Ready
-// for each surface placed with Pace whose events Events handed out since
+// for each surface placed with Pace whose events the program took since
 // the last command to it, and for the terminal's stream after an Edit with
 // Pace (SPEC §9.10). A program that sends nothing after what it read calls
 // it, or the host holds what it paces. It sends nothing when nothing is
@@ -696,9 +696,6 @@ func (t *Term) Events(ctx context.Context) <-chan Event {
 				ev := t.queue[0]
 				t.queue = t.queue[1:]
 				t.mu.Unlock()
-				// Counted before it is handed out, so a command the program
-				// sends once it has it answers it.
-				t.read(ev)
 				select {
 				case out <- ev:
 				case <-ctx.Done():
@@ -724,8 +721,14 @@ func (t *Term) Events(ctx context.Context) <-chan Event {
 	return out
 }
 
-// read counts a hotty event handed to the program as read (hotty.Acks).
-func (t *Term) read(ev Event) {
+// Took counts ev, from Events, as the program's: every command Send writes
+// from then on answers it (hotty.Acks, SPEC §9.10). The loop that reads
+// Events calls it as it takes each event, before any handler runs. An
+// event is not counted as it waits in the channel: a command the program
+// sends before it takes the event, from work of its own, would answer an
+// event it hasn't handled, and the host would end a hold on that answer
+// (SPEC §9.11).
+func (t *Term) Took(ev Event) {
 	if m, ok := ev.(Message); ok {
 		if e, ok := hotty.EventOf(m.Message); ok {
 			t.acks.Read(e)

@@ -70,6 +70,7 @@ A command that exits hands the terminal to whatever runs next, usually a shell, 
   - [`func (t *Term) Sizes() <-chan Size`](#Term.Sizes)
   - [`func (t *Term) Surface(name string) string`](#Term.Surface)
   - [`func (t *Term) Surfaces() []string`](#Term.Surfaces)
+  - [`func (t *Term) Took(ev Event)`](#Term.Took)
 
 ## <a id="pkg-constants"></a>Constants
 
@@ -327,7 +328,7 @@ Raw puts a native terminal into raw mode: no echo, no line editing, keys as they
 func (t *Term) Ready() error
 ```
 
-Ready answers what the program has read and not yet answered: a Ready for each surface placed with Pace whose events Events handed out since the last command to it, and for the terminal's stream after an Edit with Pace (SPEC §9.10). A program that sends nothing after what it read calls it, or the host holds what it paces. It sends nothing when nothing is owed.
+Ready answers what the program has read and not yet answered: a Ready for each surface placed with Pace whose events the program took since the last command to it, and for the terminal's stream after an Edit with Pace (SPEC §9.10). A program that sends nothing after what it read calls it, or the host holds what it paces. It sends nothing when nothing is owed.
 
 ### <a id="Term.Request"></a>func (*Term) Request
 
@@ -366,7 +367,7 @@ Resized tells the Term its terminal is now s; Sizes delivers it. It never blocks
 func (t *Term) Send(cmds ...string) error
 ```
 
-Send writes commands to the terminal in one write, so nothing the program prints lands between them. Each command carries the ack of the events Events has handed out (hotty.Acks.Stamp), so that it answers a paced surface, or the terminal's stream (SPEC §9.10).
+Send writes commands to the terminal in one write, so nothing the program prints lands between them. Each command carries the ack of the events the program took (Took, hotty.Acks.Stamp), so that it answers a paced surface, or the terminal's stream (SPEC §9.10).
 
 ### <a id="Term.Size"></a>func (*Term) Size
 
@@ -409,3 +410,11 @@ func (t *Term) Surfaces() []string
 ```
 
 Surfaces are the names Surface has returned: what this process may have left on the terminal.
+
+### <a id="Term.Took"></a>func (*Term) Took
+
+```go
+func (t *Term) Took(ev Event)
+```
+
+Took counts ev, from Events, as the program's: every command Send writes from then on answers it (hotty.Acks, SPEC §9.10). The loop that reads Events calls it as it takes each event, before any handler runs. An event is not counted as it waits in the channel: a command the program sends before it takes the event, from work of its own, would answer an event it hasn't handled, and the host would end a hold on that answer (SPEC §9.11).

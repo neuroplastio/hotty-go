@@ -3,6 +3,7 @@ package hottyterm
 import (
 	"context"
 	"io"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -242,9 +243,9 @@ func TestDetectIgnoresAnotherNumber(t *testing.T) {
 	}
 }
 
-// What Events hands out is counted, and every command Send writes carries
-// the count; Ready answers a paced surface nothing else went to.
-func TestSendAnswersWhatEventsHandedOut(t *testing.T) {
+// What the program took (Took) is counted, and every command Send writes
+// carries the count; Ready answers a paced surface nothing else went to.
+func TestSendAnswersWhatTheProgramTook(t *testing.T) {
 	f := newFake(&Known{Native: true, Caps: hotty.Caps{V: "0.11"}})
 	f.t.Detect(context.Background())
 	evs := f.t.Events(context.Background())
@@ -268,8 +269,8 @@ func TestSendAnswersWhatEventsHandedOut(t *testing.T) {
 	}
 	drag := hotty.EncodePlain(hotty.Control{{K: "a", V: "ev"}, {K: "s", V: s}, {K: "e", V: "drag"}, {K: "t", V: "c"}}, hottytest.Body(`{"c":1,"r":0}`))
 	go func() { _, _ = io.WriteString(f.answer, drag+drag) }()
-	<-evs
-	<-evs
+	f.t.Took(<-evs)
+	f.t.Took(<-evs)
 	if err := f.t.Ready(); err != nil {
 		t.Fatal(err)
 	}
@@ -285,5 +286,51 @@ func TestSendAnswersWhatEventsHandedOut(t *testing.T) {
 	}
 	if got := <-sent; got != hotty.Doc(s, "<p>b</p>", hotty.Ack(0)) {
 		t.Fatalf("after a reset %q", got)
+	}
+}
+
+// An event waiting for the program is not answered by what the program
+// sends before it takes it: a host would end a hold on that answer, with
+// the event not yet handled (SPEC §9.11).
+func TestSendDoesNotAnswerAnEventNotYetTaken(t *testing.T) {
+	f := newFake(&Known{Native: true, Caps: hotty.Caps{V: "0.11"}})
+	f.t.Detect(context.Background())
+	evs := f.t.Events(context.Background())
+	sent := make(chan string, 8)
+	go func() {
+		buf := make([]byte, 65536)
+		for {
+			n, err := f.out.Read(buf)
+			if err != nil {
+				return
+			}
+			sent <- string(buf[:n])
+		}
+	}()
+	s := f.t.Surface("canvas")
+	place := hotty.Place(s, hotty.Placement{Cols: 4, Rows: 2, Pace: hotty.On})
+	if err := f.t.Send(hotty.Doc(s, "<p>a</p>"), place); err != nil {
+		t.Fatal(err)
+	}
+	<-sent
+	wheel := hotty.EncodePlain(hotty.Control{{K: "a", V: "ev"}, {K: "s", V: s}, {K: "e", V: "wheel"}, {K: "t", V: "c"}}, hottytest.Body(`{"dy":57}`))
+	go func() { _, _ = io.WriteString(f.answer, wheel) }()
+	// The event is in the channel, and the program, busy with work of its
+	// own, sends before it takes it.
+	for len(evs) == 0 {
+		runtime.Gosched()
+	}
+	if err := f.t.Send(hotty.Doc(s, "<p>b</p>")); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-sent; got != hotty.Doc(s, "<p>b</p>", hotty.Ack(0)) {
+		t.Fatalf("before the event was taken %q", got)
+	}
+	f.t.Took(<-evs)
+	if err := f.t.Send(hotty.Doc(s, "<p>c</p>")); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-sent; got != hotty.Doc(s, "<p>c</p>", hotty.Ack(1)) {
+		t.Fatalf("once it was taken %q", got)
 	}
 }
