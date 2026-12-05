@@ -7,7 +7,7 @@ package hotty
 //go:generate msgp -file wire.go -o wire_gen.go -marshal=false -tests=false -unexported
 //msgp:newtime
 //msgp:limit arrays:65536 maps:65536
-//msgp:tuple FormField Point
+//msgp:tuple FormField Point floatPair
 
 // Caps is what a host says about itself in its reply to a query (SPEC §4),
 // and, with only the fields that changed, in a caps event (SPEC §9).
@@ -236,20 +236,20 @@ type dragStartDetail struct {
 }
 
 type dragEndDetail struct {
-	C      int       `msg:"c"`
-	R      int       `msg:"r"`
-	Mods   int       `msg:"mods,omitempty"`
-	X      *int      `msg:"x,omitempty"`
-	Y      *int      `msg:"y,omitempty"`
-	TX     *int      `msg:"tx,omitempty"`
-	TY     *int      `msg:"ty,omitempty"`
-	Finger *int      `msg:"finger,omitempty"`
-	Cut    bool      `msg:"cut,omitempty"`
-	Pts    []Point   `msg:"pts,omitempty"`
-	Pr     []float64 `msg:"pressure,omitempty"`
-	Tr     []float64 `msg:"translation,omitempty"`
-	V      []float64 `msg:"velocity,omitempty"`
-	To     string    `msg:"to,omitempty"`
+	C      int        `msg:"c"`
+	R      int        `msg:"r"`
+	Mods   int        `msg:"mods,omitempty"`
+	X      *int       `msg:"x,omitempty"`
+	Y      *int       `msg:"y,omitempty"`
+	TX     *int       `msg:"tx,omitempty"`
+	TY     *int       `msg:"ty,omitempty"`
+	Finger *int       `msg:"finger,omitempty"`
+	Cut    bool       `msg:"cut,omitempty"`
+	Pts    []Point    `msg:"pts,omitempty"`
+	Pr     []float64  `msg:"pressure,omitempty"`
+	Tr     *floatPair `msg:"translation,omitempty"`
+	V      *floatPair `msg:"velocity,omitempty"`
+	To     string     `msg:"to,omitempty"`
 }
 
 type gestureStartDetail struct {
@@ -267,42 +267,42 @@ type gestureStartDetail struct {
 // a gestureend also has the centre's translation and origin. A host
 // before 0.12 sends the rotation as angle.
 type gestureDetail struct {
-	Scale    *float64  `msg:"scale,omitempty"`
-	Rotation *float64  `msg:"rotation,omitempty"`
-	Angle    *float64  `msg:"angle,omitempty"`
-	C        *int      `msg:"c,omitempty"`
-	R        *int      `msg:"r,omitempty"`
-	X        *int      `msg:"x,omitempty"`
-	Y        *int      `msg:"y,omitempty"`
-	Fingers  int       `msg:"fingers"`
-	Tr       []float64 `msg:"translation,omitempty"`
-	Origin   []float64 `msg:"origin,omitempty"`
-	To       string    `msg:"to,omitempty"`
+	Scale    *float64   `msg:"scale,omitempty"`
+	Rotation *float64   `msg:"rotation,omitempty"`
+	Angle    *float64   `msg:"angle,omitempty"`
+	C        *int       `msg:"c,omitempty"`
+	R        *int       `msg:"r,omitempty"`
+	X        *int       `msg:"x,omitempty"`
+	Y        *int       `msg:"y,omitempty"`
+	Fingers  int        `msg:"fingers"`
+	Tr       *floatPair `msg:"translation,omitempty"`
+	Origin   *floatPair `msg:"origin,omitempty"`
+	To       string     `msg:"to,omitempty"`
 }
 
 type wheelDetail struct {
-	DX      float64   `msg:"dx"`
-	DY      float64   `msg:"dy"`
-	C       *int      `msg:"c,omitempty"`
-	R       *int      `msg:"r,omitempty"`
-	X       *int      `msg:"x,omitempty"`
-	Y       *int      `msg:"y,omitempty"`
-	Mods    int       `msg:"mods,omitempty"`
-	Pointer string    `msg:"pointer,omitempty"`
-	Precise bool      `msg:"precise"`
-	Off     []float64 `msg:"offset,omitempty"`
+	DX      float64    `msg:"dx"`
+	DY      float64    `msg:"dy"`
+	C       *int       `msg:"c,omitempty"`
+	R       *int       `msg:"r,omitempty"`
+	X       *int       `msg:"x,omitempty"`
+	Y       *int       `msg:"y,omitempty"`
+	Mods    int        `msg:"mods,omitempty"`
+	Pointer string     `msg:"pointer,omitempty"`
+	Precise bool       `msg:"precise"`
+	Off     *floatPair `msg:"offset,omitempty"`
 }
 
 // coastCancelDetail is a coastcancel's: where the coast stopped.
 type coastCancelDetail struct {
-	Tr []float64 `msg:"translation,omitempty"`
+	Tr *floatPair `msg:"translation,omitempty"`
 }
 
 // wheelEndDetail is a wheelend's: the wheels' sum the host showed, and
 // where a release settled.
 type wheelEndDetail struct {
-	Tr []float64 `msg:"translation,omitempty"`
-	To string    `msg:"to,omitempty"`
+	Tr *floatPair `msg:"translation,omitempty"`
+	To string     `msg:"to,omitempty"`
 }
 
 type pointerDetail struct {
@@ -397,3 +397,7 @@ type HitCell struct {
 	TX *int `msg:"tx,omitempty"`
 	TY *int `msg:"ty,omitempty"`
 }
+
+// floatPair is a pair of floats, across and down: a detail with a list of
+// another length, or with an int in it, does not decode (SPEC §3.3).
+type floatPair struct{ X, Y float64 }

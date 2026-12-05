@@ -479,7 +479,7 @@ func readDetail(e *Event) {
 		}
 	case EventDragEnd:
 		var d dragEndDetail
-		if decodeBody(b, &d) && pairs(d.Tr, d.V) {
+		if decodeBody(b, &d) {
 			e.Cut = d.Cut
 			readDrag(e, dragDetail{C: d.C, R: d.R, Mods: d.Mods, X: d.X, Y: d.Y, TX: d.TX, TY: d.TY, Finger: d.Finger})
 			e.Drag.Points, e.Drag.Pressure = d.Pts, d.Pr
@@ -496,7 +496,7 @@ func readDetail(e *Event) {
 		}
 	case EventGesture, EventGestureEnd:
 		var d gestureDetail
-		if !decodeBody(b, &d) || !pairs(d.Tr, d.Origin) {
+		if !decodeBody(b, &d) {
 			break
 		}
 		e.Translation, e.Origin, e.To = vec(d.Tr), vec(d.Origin), d.To
@@ -512,7 +512,7 @@ func readDetail(e *Event) {
 		}
 	case EventWheel:
 		var d wheelDetail
-		if decodeBody(b, &d) && pairs(d.Off) {
+		if decodeBody(b, &d) {
 			e.Mods, e.Pointer, e.Offset = d.Mods, d.Pointer, vec(d.Off)
 			if d.C != nil && d.R != nil {
 				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, Col: *d.C, Row: *d.R, Precise: d.Precise}
@@ -521,12 +521,12 @@ func readDetail(e *Event) {
 		}
 	case EventCoastCancel:
 		var d coastCancelDetail
-		if decodeBody(b, &d) && pairs(d.Tr) {
+		if decodeBody(b, &d) {
 			e.Translation = vec(d.Tr)
 		}
 	case EventWheelEnd:
 		var d wheelEndDetail
-		if decodeBody(b, &d) && pairs(d.Tr) {
+		if decodeBody(b, &d) {
 			e.Translation, e.To = vec(d.Tr), d.To
 		}
 	case EventPointer:
@@ -583,31 +583,20 @@ func readDetail(e *Event) {
 	}
 }
 
-// pairs reports whether each of ps is absent or a pair: a detail with a
-// list of another length does not decode (SPEC §3.3).
-func pairs(ps ...[]float64) bool {
-	for _, p := range ps {
-		if p != nil && len(p) != 2 {
-			return false
-		}
-	}
-	return true
-}
-
 // vec is a pair as a Vec2; nil for none.
-func vec(p []float64) *Vec2 {
+func vec(p *floatPair) *Vec2 {
 	if p == nil {
 		return nil
 	}
-	return &Vec2{p[0], p[1]}
+	return &Vec2{p.X, p.Y}
 }
 
 // vecPair is v as a detail's pair; nil for none.
-func vecPair(v *Vec2) []float64 {
+func vecPair(v *Vec2) *floatPair {
 	if v == nil {
 		return nil
 	}
-	return []float64{v.X, v.Y}
+	return &floatPair{v.X, v.Y}
 }
 
 // stepAt is a detail's x and y as a Step; nil when it has neither.

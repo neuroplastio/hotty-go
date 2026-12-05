@@ -2893,25 +2893,39 @@ func (z *coastCancelDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 		}
 		switch msgp.UnsafeString(field) {
 		case "translation":
-			var zb0002 uint32
-			zb0002, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			if zb0002 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Tr) >= int(zb0002) {
-				z.Tr = (z.Tr)[:zb0002]
-			} else {
-				z.Tr = make([]float64, zb0002)
-			}
-			for za0001 := range z.Tr {
-				z.Tr[za0001], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0001)
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				z.Tr = nil
+			} else {
+				if z.Tr == nil {
+					z.Tr = new(floatPair)
+				}
+				var zb0002 uint32
+				zb0002, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				if zb0002 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0002 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0002}
+					return
+				}
+				z.Tr.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				z.Tr.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
@@ -2947,15 +2961,25 @@ func (z *coastCancelDetail) EncodeMsg(en *msgp.Writer) (err error) {
 		if err != nil {
 			return
 		}
-		err = en.WriteArrayHeader(uint32(len(z.Tr)))
-		if err != nil {
-			err = msgp.WrapError(err, "Tr")
-			return
-		}
-		for za0001 := range z.Tr {
-			err = en.WriteFloat64(z.Tr[za0001])
+		if z.Tr == nil {
+			err = en.WriteNil()
 			if err != nil {
-				err = msgp.WrapError(err, "Tr", za0001)
+				return
+			}
+		} else {
+			// array header, size 2
+			err = en.Append(0x92)
+			if err != nil {
+				return
+			}
+			err = en.WriteFloat64(z.Tr.X)
+			if err != nil {
+				err = msgp.WrapError(err, "Tr", "X")
+				return
+			}
+			err = en.WriteFloat64(z.Tr.Y)
+			if err != nil {
+				err = msgp.WrapError(err, "Tr", "Y")
 				return
 			}
 		}
@@ -2965,7 +2989,12 @@ func (z *coastCancelDetail) EncodeMsg(en *msgp.Writer) (err error) {
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *coastCancelDetail) Msgsize() (s int) {
-	s = 1 + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size))
+	s = 1 + 12
+	if z.Tr == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
 	return
 }
 
@@ -4240,48 +4269,76 @@ func (z *dragEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				}
 			}
 		case "translation":
-			var zb0005 uint32
-			zb0005, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			if zb0005 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Tr) >= int(zb0005) {
-				z.Tr = (z.Tr)[:zb0005]
-			} else {
-				z.Tr = make([]float64, zb0005)
-			}
-			for za0003 := range z.Tr {
-				z.Tr[za0003], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0003)
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				z.Tr = nil
+			} else {
+				if z.Tr == nil {
+					z.Tr = new(floatPair)
+				}
+				var zb0005 uint32
+				zb0005, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				if zb0005 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0005 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0005}
+					return
+				}
+				z.Tr.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				z.Tr.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
 		case "velocity":
-			var zb0006 uint32
-			zb0006, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "V")
-				return
-			}
-			if zb0006 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.V) >= int(zb0006) {
-				z.V = (z.V)[:zb0006]
-			} else {
-				z.V = make([]float64, zb0006)
-			}
-			for za0004 := range z.V {
-				z.V[za0004], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "V", za0004)
+					err = msgp.WrapError(err, "V")
+					return
+				}
+				z.V = nil
+			} else {
+				if z.V == nil {
+					z.V = new(floatPair)
+				}
+				var zb0006 uint32
+				zb0006, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "V")
+					return
+				}
+				if zb0006 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0006 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0006}
+					return
+				}
+				z.V.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "V", "X")
+					return
+				}
+				z.V.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "V", "Y")
 					return
 				}
 			}
@@ -4562,15 +4619,25 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.Tr)))
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			for za0003 := range z.Tr {
-				err = en.WriteFloat64(z.Tr[za0003])
+			if z.Tr == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0003)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Tr.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Tr.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
@@ -4581,15 +4648,25 @@ func (z *dragEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.V)))
-			if err != nil {
-				err = msgp.WrapError(err, "V")
-				return
-			}
-			for za0004 := range z.V {
-				err = en.WriteFloat64(z.V[za0004])
+			if z.V == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "V", za0004)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.V.X)
+				if err != nil {
+					err = msgp.WrapError(err, "V", "X")
+					return
+				}
+				err = en.WriteFloat64(z.V.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "V", "Y")
 					return
 				}
 			}
@@ -4642,7 +4719,19 @@ func (z *dragEndDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float64Size)) + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 9 + msgp.ArrayHeaderSize + (len(z.V) * (msgp.Float64Size)) + 3 + msgp.StringPrefixSize + len(z.To)
+	s += 4 + msgp.BoolSize + 4 + msgp.ArrayHeaderSize + (len(z.Pts) * (8 + msgp.IntSize + msgp.IntSize + msgp.IntSize)) + 9 + msgp.ArrayHeaderSize + (len(z.Pr) * (msgp.Float64Size)) + 12
+	if z.Tr == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 9
+	if z.V == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 3 + msgp.StringPrefixSize + len(z.To)
 	return
 }
 
@@ -5571,6 +5660,61 @@ func (z fitDetail) Msgsize() (s int) {
 }
 
 // DecodeMsg implements msgp.Decodable
+func (z *floatPair) DecodeMsg(dc *msgp.Reader) (err error) {
+	var zb0001 uint32
+	zb0001, err = dc.ReadArrayHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitArrays {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	if zb0001 != 2 {
+		err = msgp.ArrayError{Wanted: 2, Got: zb0001}
+		return
+	}
+	z.X, err = dc.ReadFloat64()
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	z.Y, err = dc.ReadFloat64()
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z floatPair) EncodeMsg(en *msgp.Writer) (err error) {
+	// array header, size 2
+	err = en.Append(0x92)
+	if err != nil {
+		return
+	}
+	err = en.WriteFloat64(z.X)
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	err = en.WriteFloat64(z.Y)
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z floatPair) Msgsize() (s int) {
+	s = 1 + msgp.Float64Size + msgp.Float64Size
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
 func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 	var field []byte
 	_ = field
@@ -5725,48 +5869,76 @@ func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				return
 			}
 		case "translation":
-			var zb0002 uint32
-			zb0002, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			if zb0002 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Tr) >= int(zb0002) {
-				z.Tr = (z.Tr)[:zb0002]
-			} else {
-				z.Tr = make([]float64, zb0002)
-			}
-			for za0001 := range z.Tr {
-				z.Tr[za0001], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0001)
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				z.Tr = nil
+			} else {
+				if z.Tr == nil {
+					z.Tr = new(floatPair)
+				}
+				var zb0002 uint32
+				zb0002, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				if zb0002 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0002 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0002}
+					return
+				}
+				z.Tr.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				z.Tr.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
 		case "origin":
-			var zb0003 uint32
-			zb0003, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Origin")
-				return
-			}
-			if zb0003 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Origin) >= int(zb0003) {
-				z.Origin = (z.Origin)[:zb0003]
-			} else {
-				z.Origin = make([]float64, zb0003)
-			}
-			for za0002 := range z.Origin {
-				z.Origin[za0002], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Origin", za0002)
+					err = msgp.WrapError(err, "Origin")
+					return
+				}
+				z.Origin = nil
+			} else {
+				if z.Origin == nil {
+					z.Origin = new(floatPair)
+				}
+				var zb0003 uint32
+				zb0003, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Origin")
+					return
+				}
+				if zb0003 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0003 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0003}
+					return
+				}
+				z.Origin.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Origin", "X")
+					return
+				}
+				z.Origin.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Origin", "Y")
 					return
 				}
 			}
@@ -5990,15 +6162,25 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.Tr)))
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			for za0001 := range z.Tr {
-				err = en.WriteFloat64(z.Tr[za0001])
+			if z.Tr == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0001)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Tr.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Tr.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
@@ -6009,15 +6191,25 @@ func (z *gestureDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.Origin)))
-			if err != nil {
-				err = msgp.WrapError(err, "Origin")
-				return
-			}
-			for za0002 := range z.Origin {
-				err = en.WriteFloat64(z.Origin[za0002])
+			if z.Origin == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Origin", za0002)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Origin.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Origin", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Origin.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Origin", "Y")
 					return
 				}
 			}
@@ -6082,7 +6274,19 @@ func (z *gestureDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 8 + msgp.IntSize + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 7 + msgp.ArrayHeaderSize + (len(z.Origin) * (msgp.Float64Size)) + 3 + msgp.StringPrefixSize + len(z.To)
+	s += 8 + msgp.IntSize + 12
+	if z.Tr == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 7
+	if z.Origin == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 3 + msgp.StringPrefixSize + len(z.To)
 	return
 }
 
@@ -8124,25 +8328,39 @@ func (z *wheelDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				return
 			}
 		case "offset":
-			var zb0002 uint32
-			zb0002, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Off")
-				return
-			}
-			if zb0002 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Off) >= int(zb0002) {
-				z.Off = (z.Off)[:zb0002]
-			} else {
-				z.Off = make([]float64, zb0002)
-			}
-			for za0001 := range z.Off {
-				z.Off[za0001], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Off", za0001)
+					err = msgp.WrapError(err, "Off")
+					return
+				}
+				z.Off = nil
+			} else {
+				if z.Off == nil {
+					z.Off = new(floatPair)
+				}
+				var zb0002 uint32
+				zb0002, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Off")
+					return
+				}
+				if zb0002 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0002 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0002}
+					return
+				}
+				z.Off.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Off", "X")
+					return
+				}
+				z.Off.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Off", "Y")
 					return
 				}
 			}
@@ -8335,15 +8553,25 @@ func (z *wheelDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.Off)))
-			if err != nil {
-				err = msgp.WrapError(err, "Off")
-				return
-			}
-			for za0001 := range z.Off {
-				err = en.WriteFloat64(z.Off[za0001])
+			if z.Off == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Off", za0001)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Off.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Off", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Off.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Off", "Y")
 					return
 				}
 			}
@@ -8378,7 +8606,12 @@ func (z *wheelDetail) Msgsize() (s int) {
 	} else {
 		s += msgp.IntSize
 	}
-	s += 5 + msgp.IntSize + 8 + msgp.StringPrefixSize + len(z.Pointer) + 8 + msgp.BoolSize + 7 + msgp.ArrayHeaderSize + (len(z.Off) * (msgp.Float64Size))
+	s += 5 + msgp.IntSize + 8 + msgp.StringPrefixSize + len(z.Pointer) + 8 + msgp.BoolSize + 7
+	if z.Off == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
 	return
 }
 
@@ -8405,25 +8638,39 @@ func (z *wheelEndDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 		}
 		switch msgp.UnsafeString(field) {
 		case "translation":
-			var zb0002 uint32
-			zb0002, err = dc.ReadArrayHeader()
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			if zb0002 > z5817a858limitArrays {
-				err = msgp.ErrLimitExceeded
-				return
-			}
-			if cap(z.Tr) >= int(zb0002) {
-				z.Tr = (z.Tr)[:zb0002]
-			} else {
-				z.Tr = make([]float64, zb0002)
-			}
-			for za0001 := range z.Tr {
-				z.Tr[za0001], err = dc.ReadFloat64()
+			if dc.IsNil() {
+				err = dc.ReadNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0001)
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				z.Tr = nil
+			} else {
+				if z.Tr == nil {
+					z.Tr = new(floatPair)
+				}
+				var zb0002 uint32
+				zb0002, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr")
+					return
+				}
+				if zb0002 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0002 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0002}
+					return
+				}
+				z.Tr.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				z.Tr.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
@@ -8472,15 +8719,25 @@ func (z *wheelEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			if err != nil {
 				return
 			}
-			err = en.WriteArrayHeader(uint32(len(z.Tr)))
-			if err != nil {
-				err = msgp.WrapError(err, "Tr")
-				return
-			}
-			for za0001 := range z.Tr {
-				err = en.WriteFloat64(z.Tr[za0001])
+			if z.Tr == nil {
+				err = en.WriteNil()
 				if err != nil {
-					err = msgp.WrapError(err, "Tr", za0001)
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Tr.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Tr.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Tr", "Y")
 					return
 				}
 			}
@@ -8503,6 +8760,12 @@ func (z *wheelEndDetail) EncodeMsg(en *msgp.Writer) (err error) {
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *wheelEndDetail) Msgsize() (s int) {
-	s = 1 + 12 + msgp.ArrayHeaderSize + (len(z.Tr) * (msgp.Float64Size)) + 3 + msgp.StringPrefixSize + len(z.To)
+	s = 1 + 12
+	if z.Tr == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 3 + msgp.StringPrefixSize + len(z.To)
 	return
 }
