@@ -363,7 +363,7 @@ const (
 	EventWheel = "wheel"
 
 	// EventWheelEnd is the wheels stopping on an element with
-	// data-wheel="move" (SPEC §9.11): Event.Translation is the sum the host
+	// data-wheel="move" or "move hold" (SPEC §9.11): Event.Translation is the sum the host
 	// showed, and Event.To where its data-release settled.
 	EventWheelEnd = "wheelend"
 
@@ -1661,7 +1661,7 @@ type Event struct {
 	Origin *Vec2
 	// Offset is a wheel's pointer in the element, in CSS pixels from its
 	// border box's top left as the document lays it out, before any
-	// transform, for an element with data-wheel="move" (SPEC §9.11); nil
+	// transform, for an element with data-wheel (SPEC §9.11); nil
 	// when the detail has none.
 	Offset *Vec2
 	// To is where a release settled, in a dragend or a wheelend of an
