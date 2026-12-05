@@ -1090,6 +1090,25 @@ func TestHover(t *testing.T) {
 	expect(t, sent(h))
 }
 
+// A dragend in a 0.12 session carries its translation, the cells moved
+// since the press in CSS pixels, and a velocity this host does not
+// measure; one in a 0.11 session neither (SPEC §9.1).
+func TestDragendTranslationByVersion(t *testing.T) {
+	for v, want := range map[string]string{
+		"0.11,0.12": `ev dragend t= {"c":3,"r":1,"translation":[-18,18],"velocity":[0,0]}`,
+		"0.11":      `ev dragend t= {"c":3,"r":1}`,
+	} {
+		h := New(t)
+		query(h, v)
+		send(h, hotty.Doc("g", `<i id=a data-on=drag>a</i>`), hotty.Place("g", hotty.Placement{Cols: 10, Rows: 2}))
+		sent(h)
+		_ = h.DragStart("g", "a", 5, 0)
+		sent(h)
+		_ = h.DragEnd("", 3, 1)
+		expect(t, sent(h), want)
+	}
+}
+
 // A drag (SPEC §9.1): dragstart, drag each time the element under the
 // pointer changes (or, over none, the cell), dragend, and a click only
 // where it began.
@@ -1114,7 +1133,7 @@ func TestDrag(t *testing.T) {
 		`ev drag t=b {"c":2,"r":0}`,
 		`ev drag t= {"c":3,"r":0}`,
 		`ev drag t= {"c":3,"r":-1}`,
-		`ev dragend t=b {"c":2,"mods":1,"r":1}`)
+		`ev dragend t=b {"c":2,"mods":1,"r":1,"translation":[18,18],"velocity":[0,0]}`)
 	if h.Dragging() {
 		t.Error("still dragging")
 	}
@@ -1122,7 +1141,7 @@ func TestDrag(t *testing.T) {
 	// Ending where it began is that element's click too.
 	_ = h.DragStart("g", "a", 0, 0)
 	_ = h.DragEnd("a", 0, 0)
-	expect(t, sent(h), `ev press t=a {"pointer":"mouse"}`, `ev dragstart t=a {"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":0,"r":0}`, `ev click t=a {"pointer":"mouse"}`)
+	expect(t, sent(h), `ev press t=a {"pointer":"mouse"}`, `ev dragstart t=a {"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":0,"r":0,"translation":[0,0],"velocity":[0,0]}`, `ev click t=a {"pointer":"mouse"}`)
 
 	// Nothing that opts in, or one with no id: a press, and no drag.
 	if err := h.DragStart("g", "gap", 0, 0); !errors.Is(err, ErrNoReport) || h.Dragging() {
@@ -1147,11 +1166,11 @@ func TestDrag(t *testing.T) {
 	_ = h.DragMove("", 4, 1)
 	sent(h)
 	send(h, hotty.Doc("g", grid))
-	expect(t, sent(h), `ev dragend t= {"c":4,"cut":true,"r":1}`)
+	expect(t, sent(h), `ev dragend t= {"c":4,"cut":true,"r":1,"translation":[27,18],"velocity":[0,0]}`)
 	send(h, hotty.Place("g", hotty.Placement{Cols: 10, Rows: 2}))
 	_ = h.DragStart("g", "b", 1, 0)
 	send(h, hotty.Hide("g"))
-	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev dragstart t=b {"c":1,"pointer":"mouse","r":0}`, `ev dragend t= {"c":1,"cut":true,"r":0}`)
+	expect(t, sent(h), `ev press t=b {"pointer":"mouse"}`, `ev dragstart t=b {"c":1,"pointer":"mouse","r":0}`, `ev dragend t= {"c":1,"cut":true,"r":0,"translation":[0,0],"velocity":[0,0]}`)
 	send(h, hotty.Place("g", hotty.Placement{Cols: 10, Rows: 2}))
 	_ = h.DragStart("g", "b", 1, 0)
 	send(h, hotty.Detach("g"))
@@ -1184,7 +1203,7 @@ func TestDragSteps(t *testing.T) {
 		`ev drag t= {"c":2,"r":2,"x":5}`,
 		`ev drag t= {"c":9,"r":2,"x":20}`,
 		`ev drag t=other {"c":5,"r":3,"x":20}`,
-		`ev dragend t= {"c":-4,"r":3,"x":0}`)
+		`ev dragend t= {"c":-4,"r":3,"translation":[-36,54],"velocity":[0,0],"x":0}`)
 
 	// Only the axes an element counts; a value that is not one or two whole
 	// numbers counts none.
@@ -1194,14 +1213,14 @@ func TestDragSteps(t *testing.T) {
 	_ = h.DragEnd("bad", 0, 2)
 	expect(t, sent(h),
 		`ev dragstart t=pad {"c":0,"pointer":"mouse","r":1,"y":2}`,
-		`ev dragend t=pad {"c":0,"r":1,"y":3}`,
+		`ev dragend t=pad {"c":0,"r":1,"translation":[0,0],"velocity":[0,0],"y":3}`,
 		`ev dragstart t=bad {"c":0,"pointer":"mouse","r":2}`,
-		`ev dragend t=bad {"c":0,"r":2}`)
+		`ev dragend t=bad {"c":0,"r":2,"translation":[0,0],"velocity":[0,0]}`)
 
 	// A hide cuts it short with the last step.
 	_ = h.DragStartStep("s", "track", 0, 0, 12, 0)
 	send(h, hotty.Hide("s"))
-	expect(t, sent(h), `ev dragstart t=track {"c":0,"pointer":"mouse","r":0,"x":12}`, `ev dragend t= {"c":0,"cut":true,"r":0,"x":12}`)
+	expect(t, sent(h), `ev dragstart t=track {"c":0,"pointer":"mouse","r":0,"x":12}`, `ev dragend t= {"c":0,"cut":true,"r":0,"translation":[0,0],"velocity":[0,0],"x":12}`)
 }
 
 // Steps on a click, a press, an auxclick and a contextmenu (SPEC §9,
@@ -1254,7 +1273,7 @@ func TestDrop(t *testing.T) {
 		`ev drag t=col {"c":1,"r":2,"tx":0,"ty":0}`,
 		`ev drag t=col {"c":2,"r":3,"tx":1,"ty":1}`,
 		`ev drag t=col {"c":4,"r":4,"tx":3,"ty":2}`,
-		`ev dragend t=col {"c":4,"r":4,"tx":3,"ty":2}`)
+		`ev dragend t=col {"c":4,"r":4,"translation":[27,72],"tx":3,"ty":2,"velocity":[0,0]}`)
 
 	// A press on a drop-only element starts no drag.
 	if err := h.DragStart("s", "ada", 1, 1); !errors.Is(err, ErrNoReport) {
@@ -1266,7 +1285,7 @@ func TestDrop(t *testing.T) {
 	_ = h.DragEnd("pin", 1, 5)
 	expect(t, sent(h),
 		`ev dragstart t=row {"c":1,"pointer":"mouse","r":5}`,
-		`ev dragend t=pin {"c":1,"r":5}`,
+		`ev dragend t=pin {"c":1,"r":5,"translation":[0,0],"velocity":[0,0]}`,
 		`ev click t=row {"pointer":"mouse"}`)
 
 	// A t that only opts in to drags has no steps in it.
@@ -1276,7 +1295,7 @@ func TestDrop(t *testing.T) {
 	expect(t, sent(h),
 		`ev dragstart t=card {"c":1,"pointer":"mouse","r":0}`,
 		`ev drag t=knob {"c":1,"r":6}`,
-		`ev dragend t=knob {"c":1,"r":6}`)
+		`ev dragend t=knob {"c":1,"r":6,"translation":[0,108],"velocity":[0,0]}`)
 }
 
 func TestReplies(t *testing.T) {
@@ -1889,8 +1908,8 @@ func TestAuxButtonsAndMenuKey(t *testing.T) {
 	}
 	_ = h.DragEnd("right", 0, 0)
 	expect(t, sent(h),
-		`ev dragstart t=aux {"button":4,"c":2,"pointer":"mouse","r":1}`, `ev dragend t=aux {"c":2,"r":1}`,
-		`ev dragstart t=right {"button":2,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=right {"c":0,"r":0}`)
+		`ev dragstart t=aux {"button":4,"c":2,"pointer":"mouse","r":1}`, `ev dragend t=aux {"c":2,"r":1,"translation":[0,0],"velocity":[0,0]}`,
+		`ev dragstart t=right {"button":2,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=right {"c":0,"r":0,"translation":[0,0],"velocity":[0,0]}`)
 	if got := h.Surface("s").Focused(); got != "menu" {
 		t.Errorf("focus = %q, want menu", got)
 	}

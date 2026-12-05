@@ -162,12 +162,13 @@ func TestGesture(t *testing.T) {
 	}
 }
 
-// A 0.12 session hears a gesture's turn as rotation, an older one as
-// angle (SPEC §9.8).
+// A 0.12 session hears a gesture's turn as rotation and a gestureend's
+// translation, the centre's move in CSS pixels; a 0.11 one the turn as
+// angle, and no translation (SPEC §9.8).
 func TestGestureRotationByVersion(t *testing.T) {
 	for v, want := range map[string]string{
-		"0.11,0.12": `ev gestureend t=map {"c":1,"fingers":1,"r":0,"rotation":90,"scale":2}`,
-		"0.11":      `ev gestureend t=map {"angle":90,"c":1,"fingers":1,"r":0,"scale":2}`,
+		"0.11,0.12": `ev gestureend t=map {"c":3,"fingers":1,"r":1,"rotation":90,"scale":2,"translation":[18,18]}`,
+		"0.11":      `ev gestureend t=map {"angle":90,"c":3,"fingers":1,"r":1,"scale":2}`,
 	} {
 		h := shown(t, "g", `<div id=map data-on=gesture><p>in</p></div>`)
 		query(h, v)
@@ -175,7 +176,7 @@ func TestGestureRotationByVersion(t *testing.T) {
 			t.Fatal(err)
 		}
 		sent(h)
-		_ = h.GestureEnd(hotty.Gesture{Col: 1, Scale: 2, Rotation: 90, Fingers: 1})
+		_ = h.GestureEnd(hotty.Gesture{Col: 3, Row: 1, Scale: 2, Rotation: 90, Fingers: 1})
 		expect(t, sent(h), want)
 	}
 }

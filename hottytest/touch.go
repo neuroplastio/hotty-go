@@ -153,10 +153,11 @@ func (h *Host) TouchDragEnd(finger int, id string, c, r int, keys ...string) err
 
 // gesture is a gesture in progress, on the element that opted in.
 type gesture struct {
-	s    *Surface
-	id   string
-	n    [2]int // the element's data-steps: none is 0
-	last hotty.Gesture
+	s     *Surface
+	id    string
+	n     [2]int // the element's data-steps: none is 0
+	start hotty.Gesture
+	last  hotty.Gesture
 }
 
 // GestureStart starts a gesture (SPEC §9.8) on the nearest element from
@@ -210,6 +211,7 @@ func (h *Host) GestureStart(surface, id string, g hotty.Gesture, keys ...string)
 	h.gesture = gs
 	g.Scale, g.Rotation = 1, 0
 	gs.last = gs.place(g)
+	gs.start = gs.last
 	ev := hotty.Event{Surface: s.name, Target: gid, Kind: hotty.EventGestureStart, Mods: modBits(keys), Pointer: kind}
 	ev.Gesture = &gs.last
 	h.send(hotty.EncodeEvent(ev))
@@ -257,8 +259,16 @@ func (gs *gesture) place(g hotty.Gesture) hotty.Gesture {
 	return g
 }
 
+// sendGesture sends a gesture event; a gestureend, in a 0.12 session,
+// with its centre's translation since the gesturestart, and no origin: this
+// host knows no element's box (SPEC §9.8).
 func (h *Host) sendGesture(gs *gesture, kind string, g hotty.Gesture) {
-	h.send(hotty.EncodeEventFor(hotty.Event{Surface: gs.s.name, Target: gs.id, Kind: kind, Gesture: &g}, h.version))
+	e := hotty.Event{Surface: gs.s.name, Target: gs.id, Kind: kind, Gesture: &g}
+	if kind == hotty.EventGestureEnd && h.version != "0.11" {
+		t := h.travel(g.Col-gs.start.Col, g.Row-gs.start.Row)
+		e.Translation = &hotty.Vec2{X: t[0], Y: t[1]}
+	}
+	h.send(hotty.EncodeEventFor(e, h.version))
 }
 
 // placeSteps are the steps x and y within counts n, each with whether it

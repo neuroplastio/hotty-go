@@ -36,7 +36,7 @@ func TestAuxPointerOwnership(t *testing.T) {
 	_ = h.Click("s", "b")
 	_ = h.Press("s", "b")
 	_ = h.DragEnd("a", 2, 0)
-	expect(t, sent(h), `ev dragstart t=a {"button":1,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":2,"r":0}`)
+	expect(t, sent(h), `ev dragstart t=a {"button":1,"c":0,"pointer":"mouse","r":0}`, `ev dragend t=a {"c":2,"r":0,"translation":[18,0],"velocity":[0,0]}`)
 
 	_ = h.PointerDown("s", "b", middle, 3, 0, "shift")
 	_ = h.PointerDown("s", "b", primary, 3, 0, "alt")
@@ -80,7 +80,7 @@ func TestPacedDragsAndMoves(t *testing.T) {
 	expect(t, sent(h), `ev drag t=brush {"c":1,"pts":[[2,1,8],[3,2,16]],"r":0,"x":3,"y":2}`)
 	send(h, hotty.Ready("p", hotty.Ack(2)))
 	_ = h.DragEnd("brush", 1, 0)
-	expect(t, sent(h), `ev dragend t=brush {"c":1,"r":0,"x":3,"y":2}`)
+	expect(t, sent(h), `ev dragend t=brush {"c":1,"r":0,"translation":[9,0],"velocity":[0,0],"x":3,"y":2}`)
 
 	if err := h.PointerMove("p", "m", 4, 1, false); err != nil {
 		t.Fatal(err)

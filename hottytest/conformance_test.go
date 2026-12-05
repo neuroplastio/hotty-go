@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -213,14 +214,21 @@ func checkEvents(t *testing.T, at string, got []hotty.Event, want []vectorEvent,
 					}
 				}
 			}
-			// Where and how fast: null is none, and one the vector leaves
-			// out is not checked (conformance/README.md).
+			// Where and how fast (conformance/README.md): written in
+			// cells, null for none, and one the vector leaves out checked
+			// as two floats only, as is one after named moves, which give
+			// no box centre.
 			g, _ := gd.(map[string]any)
 			for _, k := range []string{"translation", "velocity", "origin", "offset"} {
-				if v, listed := m[k]; listed && v != nil {
-					continue
-				} else if _, has := g[k]; listed && has {
-					t.Errorf("%s: event %d has %s, want none", at, j, k)
+				v, listed := m[k]
+				got, has := g[k]
+				switch {
+				case listed && v == nil && has:
+					t.Errorf("%s: event %d has %s %v, want none", at, j, k, got)
+				case listed && v != nil && !(len(named) > 0 && named[0]) && !inCells(got, v):
+					t.Errorf("%s: event %d %s %v, want %v cells", at, j, k, got, v)
+				case has && !twoFloats(got):
+					t.Errorf("%s: event %d %s %v is not two floats", at, j, k, got)
 				}
 				delete(m, k)
 				delete(g, k)
@@ -237,6 +245,45 @@ func checkEvents(t *testing.T, at string, got []hotty.Event, want []vectorEvent,
 
 // fromMsgpack is a body's value: ints as int64, floats as float64; nil
 // for none.
+// twoFloats reports whether v, decoded from msgpack, is two floats.
+func twoFloats(v any) bool {
+	l, ok := v.([]any)
+	if !ok || len(l) != 2 {
+		return false
+	}
+	for _, x := range l {
+		if _, ok := x.(float64); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// inCells reports whether v, two floats in CSS pixels, is want, a pair in
+// cells, within a CSS pixel of it times the host's cell.
+func inCells(v, want any) bool {
+	w, ok := want.([]any)
+	if !twoFloats(v) || !ok || len(w) != 2 {
+		return false
+	}
+	cell := DefaultCaps().CellCSS
+	for i, size := range []float64{cell.W, cell.H} {
+		var c float64
+		switch n := w[i].(type) {
+		case float64:
+			c = n
+		case int64:
+			c = float64(n)
+		default:
+			return false
+		}
+		if math.Abs(v.([]any)[i].(float64)-c*size) > 1 {
+			return false
+		}
+	}
+	return true
+}
+
 func fromMsgpack(b []byte) any {
 	if len(b) == 0 {
 		return nil

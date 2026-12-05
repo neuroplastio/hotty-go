@@ -1474,6 +1474,7 @@ type drag struct {
 	id     string     // its id
 	t      string     // the element under the pointer, as last reported
 	c, r   int        // the cell under the pointer, as last reported
+	c0, r0 int        // the cell the drag began on
 	n      [2]int     // the element's data-steps when the drag began: none is 0
 	x, y   int        // the step as last reported, along each counted axis
 	tn     [2]int     // t's data-steps as last reported: none is 0
@@ -1591,7 +1592,7 @@ func (h *Host) startDrag(s *Surface, on *html.Node, button, c, r, x, y, mods int
 	if !ok || id == "" {
 		return nil
 	}
-	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, n: steps(on), button: button, kind: kind, finger: finger}
+	d := &drag{s: s, start: on, id: id, t: id, c: c, r: r, c0: c, r0: r, n: steps(on), button: button, kind: kind, finger: finger}
 	d.x, d.y = d.clamp(x, y)
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Target: id, Kind: hotty.EventDragStart, Button: button, Mods: mods,
 		Pointer: kind, Finger: d.fingerOr(), HasFinger: d.finger != nil,
@@ -1708,7 +1709,7 @@ func (h *Host) finishDrag(d *drag, id string, c, r, x, y, tx, ty, count int, key
 	d.tn = h.targetSteps(d, t)
 	d.tx, d.ty = clampSteps(d.tn, tx, ty)
 	h.dropDrag(d)
-	h.event(d.s, hotty.EventDragEnd, t, d.detail(c, r, keys))
+	h.event(d.s, hotty.EventDragEnd, t, h.released(d, d.detail(c, r, keys), c, r))
 	if d.button == hotty.ButtonPrimary && own == d.id && reportsClick(d.start) {
 		_ = h.reportClick(d.s, d.start, count, modBits(keys), d.kind, d.start, &[2]int{d.x, d.y})
 	}
@@ -1777,9 +1778,26 @@ func (h *Host) targetSteps(d *drag, t string) [2]int {
 func (h *Host) cutDrag(d *drag) {
 	h.dropDrag(d)
 	d.tn = [2]int{}
-	m := d.detail(d.c, d.r, nil)
+	m := h.released(d, d.detail(d.c, d.r, nil), d.c, d.r)
 	m["cut"] = true
 	h.event(d.s, hotty.EventDragEnd, "", m)
+}
+
+// released is a dragend's detail m with, in a 0.12 session, its
+// translation, from the cell the drag began on to c, r in CSS pixels, and
+// its velocity, which this host does not measure: none (SPEC §9.1).
+func (h *Host) released(d *drag, m map[string]any, c, r int) map[string]any {
+	if h.version != "0.11" {
+		m["translation"] = h.travel(c-d.c0, r-d.r0)
+		m["velocity"] = []float64{0, 0}
+	}
+	return m
+}
+
+// travel is a move of dc cells across and dr down in CSS pixels, a
+// translation as a detail writes it.
+func (h *Host) travel(dc, dr int) []float64 {
+	return []float64{float64(dc) * h.caps.CellCSS.W, float64(dr) * h.caps.CellCSS.H}
 }
 
 // listens reports whether an element has kind in its data-on.
