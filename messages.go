@@ -34,7 +34,9 @@ const (
 	EventPointer = "pointer" // the user pressed, touched or scrolled with another kind of pointer than the program last heard of, or for the first time (SPEC §9)
 
 	// A drag (SPEC §9.1), on an element with data-on~=drag. In the host's
-	// events (Drags), EventDrag stands for all three.
+	// events (Drags), EventDrag stands for all three. A touch drags it
+	// where its touch-action allows no pan, or by a long press where its
+	// data-drag has hold.
 	EventDragStart = "dragstart" // a drag began on the element
 	EventDrag      = "drag"      // the element under the pointer changed
 	EventDragEnd   = "dragend"   // the button released, or the drag cut short
