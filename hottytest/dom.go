@@ -39,6 +39,15 @@ type Surface struct {
 	revs    map[*html.Node]int              // the controls' revisions, once the user changed them (SPEC §6.4)
 	focused *html.Node
 	keyb    bool // the surface has the keyboard
+
+	// A stage, its sources and its cells surface (stage.go, SPEC §5.6).
+	gen      int               // the document's generation: an a=doc makes a new one
+	cells    bool              // a cells surface (a=cells)
+	stage    string            // a source's stage, "" for none
+	stageGen int               // the generation of the stage's document the source belongs to
+	plan     *hotty.MotionPlan // a stage's plan
+	camera   hotty.Camera      // a stage's camera, as the user left it
+	taking   string            // the action the stage took and the program has not answered
 }
 
 func newSurface(mu *sync.Mutex, name, markup string, created int) *Surface {

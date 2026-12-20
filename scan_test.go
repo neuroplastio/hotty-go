@@ -160,9 +160,9 @@ func TestDetector(t *testing.T) {
 		t.Error("a reply to another query")
 	}
 
-	// A host that speaks 0.11 or 0.12 is a host, and Caps.V says which; one
+	// A host that speaks 0.11, 0.12 or 0.13 is a host, and Caps.V says which; one
 	// that names a version the query did not list is not.
-	for v, host := range map[string]bool{"0.11": true, "0.12": true, "0.10": false, "99.0": false, "0.5": false, "0.9": false, "0.1": false} {
+	for v, host := range map[string]bool{"0.11": true, "0.12": true, "0.13": true, "0.10": false, "99.0": false, "0.5": false, "0.9": false, "0.1": false} {
 		var vd Detector
 		vd.Start(at(0))
 		vd.Reply(reply(`{"v":"`+v+`"}`), at(5))
@@ -178,7 +178,7 @@ func TestDetector(t *testing.T) {
 		"another version":         reply(`{"v":"0.5"}`),
 		"no capabilities":         reply(``),
 		"EVERSION": func() Reply {
-			r, _ := ReplyOf(host(Control{{"a", "err"}, {"n", "1"}, {"re", "q"}}, `{"code":"EVERSION","detail":"0.11,0.12"}`))
+			r, _ := ReplyOf(host(Control{{"a", "err"}, {"n", "1"}, {"re", "q"}}, `{"code":"EVERSION","detail":"0.11,0.12,0.13"}`))
 			return r
 		}(),
 	} {

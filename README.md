@@ -6,9 +6,9 @@ called surfaces, on rectangles of cells, and hears what the user does in
 them. A surface can be a card left in the scrollback, a chart that streams,
 a form that asks, or the panels of a full-screen Bubble Tea program.
 
-It speaks hotty 0.12 and 0.11 (`hotty.Versions`, SPEC §4, §15): a host of
-either is a host to it, and `Caps.V` says which. Its query lists both
-(`a=q:n=1:v=0.11,0.12`, SPEC §4); a terminal of no version it lists is no host
+It speaks hotty 0.13, 0.12 and 0.11 (`hotty.Versions`, SPEC §4, §15): a host of
+any of them is a host to it, and `Caps.V` says which. Its query lists them
+(`a=q:n=1:v=0.11,0.12,0.13`, SPEC §4); a terminal of no version it lists is no host
 to it, and the program draws in cells. A key is named as
 [myelin key names](https://github.com/neuroplastio/myelin/blob/myelinkey/v0.1.0/myelinkey/SPEC.md)
 names it (`ctrl+a`, `arrow_left`, `shift+g`; SPEC §10.4), and a host's
@@ -82,10 +82,44 @@ element is dragged. A `hottytea.Session`
 sends the `hotty.Ready` a program owes when it sends the surface nothing
 else; with `hottyterm`, call `Term.Ready`.
 
-`hottytest` speaks both versions. It applies focus fixup after document
+In 0.13, `data-ink="variable"` draws a stroke as wide as the pen presses,
+or, with no pressure, as slow as the pointer moves, and `data-pan-gain="2"`
+on an element the wheel moves doubles a touchpad's pan, in what the host
+shows and in what the program hears.
+
+A host whose features list `hotty.FeatureMotion`, in 0.13, moves a whole
+scene itself (SPEC §5.6). The program sends a stage's document, then sources,
+documents of a fixed size that are never placed, and a plan: where each
+view is, what its gestures do, and the pose each action leads to.
+
+```go
+_, _ = io.WriteString(out, hotty.Sync(
+	hotty.Doc("scene", "<p>The pane</p>"), // what a host without motion would show
+	hotty.Source("pane", "scene", 80, 24, pane),
+	hotty.Source("next", "scene", 80, 24, next),
+	"\x1b[H", // a stage is at the top left of the alternate screen
+	hotty.Motion("scene", cols, rows, hotty.MotionPlan{
+		Rev:   rev,
+		Views: []hotty.MotionView{{ID: "pane", Src: "pane", R: &full, Hit: &hotty.MotionHit{Left: "next"}}},
+		Routes: map[string]hotty.MotionRoute{
+			"next": {Views: []hotty.MotionView{{ID: "next", Src: "next", R: &full}}, Shift: hotty.Vec2{X: -full.W}},
+		},
+	}),
+))
+```
+
+The host runs the drag, its return and its finish by its own clock. The
+program hears one `hotty.EventMotion`, its `Target` the action, once one is
+taken, and answers with a plan of a greater `Rev` whose `Ack` is the action.
+A plan with a `Camera` pans and zooms its `World` views, and
+`hotty.EventCamera` says now and then where it is. With `hotty.FeatureCells`, a
+view can show the terminal's own cells: declare them with `hotty.Cells`,
+place that surface over them, and name it in `MotionView.Cells`.
+
+`hottytest` speaks all three versions. It applies focus fixup after document
 changes and can play clicks, context menus and drags, a finger's drag
 each (`TouchDragStart`), gestures, the wheel and the kind of pointer
-(`UsePointer`). It has no layout,
+(`UsePointer`), and gestures on a stage (`StageDrag`, `StageTap`). It has no layout,
 so a scroll moves nothing and a hit names no element (SDK.md §4.4).
 
 The SDK:
@@ -147,7 +181,7 @@ of what it imports:
 go get neuroplast.io/hotty-go neuroplast.io/hotty-go/hottyterm
 ```
 
-0.12.x speaks hotty 0.12 and 0.11; the patch number is this repository's own.
+0.13.x speaks hotty 0.13, 0.12 and 0.11; the patch number is this repository's own.
 
 Up to v0.7.0 the modules were `github.com/neuroplastio/hotty-go/...`; from
 v0.7.1 they are `neuroplast.io/hotty-go/...`, so upgrading changes the import

@@ -14,8 +14,9 @@
 // command as SPEC §3.6 has hosts do. It passes the hotty conformance
 // vectors' send, inspect and key steps that need no layout (SDK.md §4.4).
 // It skips vectors that require scroll, steps, drop, view, layout or other
-// features it lacks. It speaks 0.12 and 0.11 (HOST.md §5): a 0.11
-// session hears a gesture's turn as angle. It lays nothing out and draws
+// features it lacks. It speaks 0.13, 0.12 and 0.11 (HOST.md §5): a
+// 0.11 session hears a gesture's turn as angle, and one before 0.13 has no
+// stages. It lays nothing out and draws
 // no pixels: a placement with auto rows gets an estimate (AutoRows),
 // nothing in it scrolls, and a test says where in an element a pointer is
 // (ContextMenuStep, ClickStep, DragStartStep). A document change
@@ -38,6 +39,12 @@
 // finger's drag (TouchDragStart), a gesture (GestureStart) and the wheel
 // over an element that takes it (Wheel), with the cells and steps the test
 // gives (SPEC §9, §9.1, §9.8, §9.9).
+//
+// It keeps a stage's plan (SPEC §5.6; Surface.Plan, Composed), checked
+// against its sources and its cells surface as a host does, in a session the
+// program opened in 0.13. It animates nothing: StageTap, StageDrag,
+// StageReveal and StageCamera play what the user does on one, and the stage
+// then waits for the program's plan, as one whose animation is over does.
 //
 // It also answers the queries terminals answer: Primary Device Attributes,
 // the cursor's position, the background colour, and, when asked to
@@ -227,10 +234,12 @@ func AutoRows(f func(s *Surface, cols int) int) Option { return func(h *Host) { 
 // (menu, Menu). It draws nothing under the cells either, so it has no
 // backdrop: it keeps a placement's Backdrop as the program sent it
 // (Surface.Placement), and does what a host without the feature does,
-// which places the surface above the cells (SPEC §5.2).
+// which places the surface above the cells (SPEC §5.2). It moves no stage's
+// views, but checks and keeps their plans (motion, cells; Surface.Plan), and
+// a test says what the user does on one (StageTap, StageDrag).
 func DefaultCaps() hotty.Caps {
 	return hotty.Caps{V: hotty.Version, CellCSS: hotty.Size{W: 9, H: 18}, Scale: 1, Scheme: "dark", Host: "hottytest",
-		Features: []string{hotty.FeatureHover, hotty.FeatureCount, hotty.FeatureMenu},
+		Features: []string{hotty.FeatureHover, hotty.FeatureCount, hotty.FeatureMenu, hotty.FeatureMotion, hotty.FeatureCells},
 		Limits:   map[string]int{"surfaces": 64, "message": hotty.DefaultMax}}
 }
 
@@ -261,6 +270,7 @@ type Host struct {
 
 	surfaces map[string]*Surface
 	created  int
+	docs     int // the documents made, which numbers each (Surface.gen)
 	res      map[string]resource
 	keyboard *Surface // the surface that has the keyboard
 	pointer  pointerGesture
@@ -677,7 +687,11 @@ func (h *Host) command(m hotty.Message) {
 		h.send(hotty.ReplyOK(n, s, a, nil, []byte{0x80}))
 	case a == "q":
 		h.heard, h.queried, h.told = h.caps, true, ""
-		h.version, _ = hotty.SharedVersion(m.Control)
+		if h.version, _ = hotty.SharedVersion(m.Control); h.version != hotty.Version {
+			for _, s := range h.surfaces {
+				s.still() // an older session has no stages
+			}
+		}
 		h.send(hotty.ReplyQuery(m.Control, h.caps))
 	default:
 		h.send(hotty.ReplyOK(n, s, a, extra, nil))
@@ -805,6 +819,11 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 	}
 	switch a {
 	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit", "ready":
+	case "cells":
+		if h.stages(hotty.FeatureCells) {
+			break
+		}
+		fallthrough
 	default:
 		return hotty.EINVAL, "unknown action " + a, nil
 	}
@@ -813,10 +832,41 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		return hotty.EINVAL, "bad surface name", nil
 	}
 	s := h.surfaces[name]
-	if a == "doc" {
+	if a == "doc" || a == "cells" {
 		if !utf8.Valid(m.Payload) {
 			return hotty.EINVAL, "payload is not UTF-8", nil // and nothing changes (SPEC §3.3)
 		}
+		var stage *Surface
+		if a == "doc" && h.stages(hotty.FeatureMotion) {
+			var detail string
+			if stage, detail = h.sourceStage(m); detail != "" {
+				return hotty.EINVAL, detail, nil
+			}
+		}
+		if s != nil && s.cells && a == "cells" {
+			return "", "", nil // declared again, it stays as it is
+		}
+		if s != nil && (s.cells || a == "cells" || (s.stage != "") != (stage != nil)) {
+			// Another kind of surface takes its place, and its placement goes.
+			if h.keyboard == s {
+				h.keyboard = nil
+			}
+			h.cancelPointer(s, false)
+			delete(h.surfaces, name)
+			s = nil
+		}
+		defer func() {
+			if s := h.surfaces[name]; code == "" && s != nil {
+				h.docs++
+				s.gen, s.cells = h.docs, a == "cells"
+				s.still()
+				if stage != nil {
+					s.stage, s.stageGen = stage.name, stage.gen
+					s.place.Cols, _ = strconv.Atoi(hotty.Get(m.Control, "c"))
+					s.place.Rows, _ = strconv.Atoi(hotty.Get(m.Control, "r"))
+				}
+			}
+		}()
 		if s == nil {
 			if limit := h.caps.Limits["surfaces"]; limit > 0 && len(h.surfaces) >= limit {
 				return hotty.EQUOTA, "surfaces", nil
@@ -841,6 +891,9 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 	if s == nil {
 		return hotty.ENOENT, "no surface " + name, nil
 	}
+	if detail := s.refuses(a, m); detail != "" {
+		return hotty.EINVAL, detail, nil
+	}
 	switch a {
 	case "ready":
 		// What it answers, the pacer has taken.
@@ -858,8 +911,13 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 			return hotty.ENOTERM, "", nil
 		}
 	case "place":
+		if hotty.Get(m.Control, "motion") == "1" && h.stages(hotty.FeatureMotion) {
+			return h.placeStage(s, m)
+		}
+		s.still()
 		return h.place(s, m)
 	case "hide":
+		s.still()
 		h.cancelPointer(s, true)
 		if s.placed && h.keyboard == s {
 			h.blur(s)
@@ -892,6 +950,7 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		h.cancelPointer(s, false)
 		delete(h.surfaces, name)
 	case "detach":
+		s.still()
 		if h.keyboard == s {
 			h.keyboard = nil // back to the terminal, with no blur
 		}
@@ -2327,6 +2386,10 @@ func (h *Host) Change(f func(c *hotty.Caps)) {
 // last heard, if any besides the scale.
 func (h *Host) tellCaps() {
 	was, now := h.heard, h.caps
+	if h.version != hotty.Version {
+		now.Features = slices.DeleteFunc(slices.Clone(now.Features), func(f string) bool { return f == hotty.FeatureMotion || f == hotty.FeatureCells })
+		was.Features = slices.DeleteFunc(slices.Clone(was.Features), func(f string) bool { return f == hotty.FeatureMotion || f == hotty.FeatureCells })
+	}
 	var buf bytes.Buffer
 	w := msgp.NewWriter(&buf)
 	var fields []func() error

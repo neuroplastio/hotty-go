@@ -35,6 +35,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [Constants](#pkg-constants)
 - [`func AckOf(m Message) (int, bool)`](#AckOf)
 - [`func Blur(surface string, opts ...ReplyOption) string`](#Blur)
+- [`func Cells(surface string, opts ...ReplyOption) string`](#Cells)
 - [`func CursorBelow(rows int) string`](#CursorBelow)
 - [`func DecodeKeys(input []byte) []string`](#DecodeKeys)
 - [`func DefaultEdit(mod string) map[string][]string`](#DefaultEdit)
@@ -64,6 +65,8 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func MenuShow(seq []string, opts ...ReplyOption) string`](#MenuShow)
 - [`func MenuShowOf(m Message) ([]string, error)`](#MenuShowOf)
 - [`func MorphTo(surface, target, html string, opts ...ReplyOption) string`](#MorphTo)
+- [`func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string`](#Motion)
+- [`func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption) string`](#MotionBody)
 - [`func ParseKey(name string) (canonical string, ok bool)`](#ParseKey)
 - [`func Place(surface string, p Placement, opts ...ReplyOption) string`](#Place)
 - [`func PlaceAt(surface string, x, y int, p Placement, opts ...ReplyOption) string`](#PlaceAt)
@@ -85,6 +88,8 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func SetText(surface, target, text string, opts ...ReplyOption) string`](#SetText)
 - [`func SetVar(surface, target, name, value string, opts ...ReplyOption) string`](#SetVar)
 - [`func SharedVersion(query Control) (string, bool)`](#SharedVersion)
+- [`func Source(surface, stage string, cols, rows int, html string, opts ...DocOption) string`](#Source)
+- [`func SourceOf(m Message) (stage string, cols, rows int, ok bool, err error)`](#SourceOf)
 - [`func Speaks(query Control) bool`](#Speaks)
 - [`func SurfaceName(s string) string`](#SurfaceName)
 - [`func Sync(cmds ...string) string`](#Sync)
@@ -108,6 +113,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *Area) EncodeMsg(en *msgp.Writer) (err error)`](#Area.EncodeMsg)
   - [`func (z *Area) Msgsize() (s int)`](#Area.Msgsize)
 - [`type Axes`](#Axes)
+- [`type Camera`](#Camera)
 - [`type Caps`](#Caps)
   - [`func CapsOf(body []byte) (Caps, bool)`](#CapsOf)
   - [`func Merge(c, changed Caps) Caps`](#Merge)
@@ -183,6 +189,11 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *MenuTree) EncodeMsg(en *msgp.Writer) (err error)`](#MenuTree.EncodeMsg)
   - [`func (z *MenuTree) Msgsize() (s int)`](#MenuTree.Msgsize)
 - [`type Message`](#Message)
+- [`type MotionHit`](#MotionHit)
+- [`type MotionPlan`](#MotionPlan)
+  - [`func MotionOf(m Message) (MotionPlan, error)`](#MotionOf)
+- [`type MotionRoute`](#MotionRoute)
+- [`type MotionView`](#MotionView)
 - [`type Move`](#Move)
 - [`type Op`](#Op)
   - [`func DeltaOf(m Message) ([]Op, error)`](#DeltaOf)
@@ -217,6 +228,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`type Quiet`](#Quiet)
 - [`type Reader`](#Reader)
   - [`func Readers() []Reader`](#Readers)
+- [`type Rect`](#Rect)
 - [`type Reply`](#Reply)
   - [`func ReplyOf(m Message) (Reply, bool)`](#ReplyOf)
 - [`type ReplyOption`](#ReplyOption)
@@ -288,8 +300,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.11 as well: Versions.
-	Version = "0.12"
+	// speaks 0.11 and 0.12 as well: Versions.
+	Version = "0.13"
 )
 ```
 
@@ -306,7 +318,7 @@ const (
 
 The modifier keys held during a click, a press or a drag, as the bits of Event.Mods (SPEC §9).
 
-<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a>
+<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a><a id="FeatureMotion"></a><a id="FeatureCells"></a>
 
 ```go
 const (
@@ -315,13 +327,15 @@ const (
 	FeatureCount       = "count"       // it says that a click repeats one before it (SPEC §9)
 	FeatureMenu        = "menu"        // it keeps a program's menu, shows its levels and lets the user pick from it (SPEC §10.7)
 	FeatureBackdrop    = "backdrop"    // it draws a placement with b=1 under the cells (Placement.Backdrop, SPEC §5.2)
-	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say (SPEC §9.11)
+	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say, and in 0.13 data-pan-gain (SPEC §9.11)
+	FeatureMotion      = "motion"      // it moves the views of a stage itself, as a plan says; 0.13 (Motion, SPEC §5.6)
+	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
 )
 ```
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a><a id="EventMotion"></a><a id="EventCamera"></a>
 
 ```go
 const (
@@ -378,6 +392,18 @@ const (
 	// with data-release is dragged, and only then (SPEC §9.11): Event.To is
 	// the to a release would give.
 	EventAim = "aim"
+
+	// EventMotion is an action the user took on a stage (SPEC §9.12): Target
+	// is the action, as the plan's MotionHit or Reveal names it, and the
+	// host has already begun to take the stage to the action's route. The
+	// program answers with the plan of where it is now, its Ack the action.
+	// A gesture that went back sends none.
+	EventMotion = "motion"
+
+	// EventCamera is the user panning or zooming a stage whose plan has a
+	// Camera (SPEC §9.12), now and then while it moves and once it rests:
+	// Event.Camera is where it is. The program sends nothing back.
+	EventCamera = "camera"
 )
 ```
 
@@ -426,6 +452,34 @@ const (
 ```
 
 Error codes, in a reply's Code (SPEC §3.6).
+
+<a id="MotionPlanMax"></a><a id="MotionRoutesMax"></a><a id="MotionViewsMax"></a><a id="MotionMSMax"></a><a id="MotionCoordMax"></a><a id="CameraMin"></a><a id="CameraMax"></a>
+
+```go
+const (
+	MotionPlanMax   = 1 << 20   // the bytes of a plan's body
+	MotionRoutesMax = 128       // a plan's routes
+	MotionViewsMax  = 512       // the views of a plan, and of each route
+	MotionMSMax     = 2000      // the longest an animation lasts, in milliseconds
+	MotionCoordMax  = 1_000_000 // how far from 0 a coordinate, a size, a shift, a distance or a threshold is
+	CameraMin       = 0.035     // the least a camera scales by
+	CameraMax       = 1.5       // the most
+)
+```
+
+The limits of a plan (MotionOf). One past any of them is EINVAL.
+
+<a id="MotionMS"></a><a id="MotionDistance"></a><a id="MotionThreshold"></a>
+
+```go
+const (
+	MotionMS        = 300 // MotionPlan.MS
+	MotionDistance  = 140 // MotionRoute.Distance
+	MotionThreshold = 42  // MotionRoute.Threshold
+)
+```
+
+The defaults of a plan and its routes, for a field left nil.
 
 <a id="DefaultMax"></a>
 
@@ -495,6 +549,14 @@ func Blur(surface string, opts ...ReplyOption) string
 ```
 
 Blur takes the keyboard back from a surface. Its focused control commits its value first, so a change event may come before the blur event.
+
+## <a id="Cells"></a>func Cells
+
+```go
+func Cells(surface string, opts ...ReplyOption) string
+```
+
+Cells declares a cells surface (a=cells, SPEC §5.6): one that has no document, and whose placement names the terminal's own cells under it. The program places it at the cursor as any surface, with a size and no more (Place, or PlaceAt), and shows it in a view of a stage's plan (MotionView.Cells). The terminal goes on drawing in the cells as before: at rest the view shows them live, and in motion as they were when it began. A program sends it only where the host's features have FeatureCells. It is answered on error.
 
 ## <a id="CursorBelow"></a>func CursorBelow
 
@@ -648,7 +710,7 @@ Has reports whether a control has a key.
 func HasFeature(c Caps, feature string) bool
 ```
 
-HasFeature reports whether the host has an optional feature (SPEC §4): FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu or FeatureBackdrop. Everything else a host of its version does, it does.
+HasFeature reports whether the host has an optional feature (SPEC §4): FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu, FeatureBackdrop, FeatureFeedback, FeatureMotion or FeatureCells. Everything else a host of its version does, it does.
 
 ## <a id="Hide"></a>func Hide
 
@@ -730,6 +792,22 @@ func MorphTo(surface, target, html string, opts ...ReplyOption) string
 
 MorphTo morphs an element into html, or with no target, each top-level element of html into the document's element with its id. Morphing keeps what the user is doing in what stays: focus, the text being typed, an open \<details> (SPEC §6.2).
 
+## <a id="Motion"></a>func Motion
+
+```go
+func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string
+```
+
+Motion places a stage at the cursor with a plan, or gives a placed one its next (motion=1, SPEC §5.6): a surface of a fixed size whose sources the host composites, moves and hits by itself, as the plan says. It leaves the cursor where it was. The stage is a document the program sent (Doc), and its sources (Source) and cells surface (Cells) are there before the plan that names them. A program sends it only where the host's features have FeatureMotion. It is answered on error: EINVAL for a plan the host does not take, which leaves the one before it in place.
+
+## <a id="MotionBody"></a>func MotionBody
+
+```go
+func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption) string
+```
+
+MotionBody is Motion with the plan's body as it goes out, one msgpack map: a plan another program made, or one with fields MotionPlan lacks.
+
 ## <a id="ParseKey"></a>func ParseKey
 
 ```go
@@ -768,7 +846,7 @@ PointerKind is the kind of pointer a program takes pointer as (SPEC §9): Pointe
 func Query(n int, opts ...QueryOption) string
 ```
 
-Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.11,0.12, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
+Query asks whether the terminal is a hotty host that speaks a version in Versions, fenced by Primary Device Attributes (SPEC §4): it lists them, v=0.11,0.12,0.13, and a host replies to the query, numbered n, before the DA1 answer every terminal sends, in the highest version they share or with EVERSION. A DA1 answer with no reply before it means there is no host. Late asks for a late answer as well.
 
 ## <a id="Ready"></a>func Ready
 
@@ -824,7 +902,7 @@ ReplyOK is a host's success reply (SPEC §3.6), as a host or a relay answering f
 func ReplyQuery(query Control, caps Caps) string
 ```
 
-ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.11,0.12). caps.V is replaced, in caps.Raw too; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
+ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks Versions: caps, as ReplyCaps writes them, with V the version SharedVersion finds, and an EVERSION error when the query lists none, its detail the versions spoken, comma-separated (0.11,0.12,0.13). caps.V is replaced, in caps.Raw too, and before 0.13 the features that version lacks, FeatureMotion and FeatureCells, are left out; the host speaks that version to the program from then on, which a host that keeps a session's version learns from SharedVersion.
 
 ## <a id="Res"></a>func Res
 
@@ -898,7 +976,23 @@ SetVar sets the custom property --name on an element.
 func SharedVersion(query Control) (string, bool)
 ```
 
-SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.11 as well answers v=0.11 in 0.11, and v=0.11,0.12 in 0.12.
+SharedVersion is the highest version a query lists (v, SPEC §4) that is among Versions, the one a host that speaks them answers in; false when the query lists none. A host that speaks 0.11 and 0.12 as well answers v=0.11 in 0.11, v=0.11,0.12 in 0.12, and v=0.11,0.12,0.13 in 0.13.
+
+## <a id="Source"></a>func Source
+
+```go
+func Source(surface, stage string, cols, rows int, html string, opts ...DocOption) string
+```
+
+Source creates a source or replaces its document (SPEC §5.6): a document of a fixed size, in cells, that is never placed, and that the plans of the surface stage show in their views (MotionView.Src). Deltas change it as they do any document. It is inert: nothing in it takes the pointer or the keyboard, and it reports nothing. The stage's document comes first, and one sent again leaves its sources without a stage, so the program sends them again too. Delete a source with Del once no view shows it. A program sends it only where the host's features have FeatureMotion. It is answered on error, as Doc is.
+
+## <a id="SourceOf"></a>func SourceOf
+
+```go
+func SourceOf(m Message) (stage string, cols, rows int, ok bool, err error)
+```
+
+SourceOf reads the stage and the size of a doc command that makes a source (SPEC §5.6), as a host or a relay does; ok is false, with no error, for a doc that is an ordinary document. A stage that is no surface name, or the source itself, or a size that is not whole and from 1 to MaxSize, is an \*Error with Code EINVAL. In a session before 0.13 the keys mean nothing, and the command is an ordinary doc.
 
 ## <a id="Speaks"></a>func Speaks
 
@@ -948,7 +1042,7 @@ ValidName reports whether s is a surface name a host accepts: 1 to 64 of A–Z, 
 func Versions() []string
 ```
 
-Versions are the protocol versions this package speaks, oldest first: 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.12 is after 0.9.
+Versions are the protocol versions this package speaks, oldest first: 0.11, 0.12 and 0.13 (SPEC §4, §15). Its query lists them, a Detector takes a host that answers in any of them, and ReplyQuery answers a program in the highest one the program and this package share. Version is the last: versions compare as numbers, so 0.12 is after 0.9.
 
 ## <a id="WithdrawLate"></a>func WithdrawLate
 
@@ -1169,11 +1263,19 @@ const (
 
 The axes of Scroll.
 
+## <a id="Camera"></a>type Camera
+
+```go
+type Camera struct{ X, Y, K float64 }
+```
+
+Camera is how a world is seen: a point p of it is at X + p.X\*K, Y + p.Y\*K on the stage, in CSS pixels. K is from CameraMin to CameraMax. A program with no camera has {0, 0, 1}.
+
 ## <a id="Caps"></a>type Caps
 
 ```go
 type Caps struct {
-	// V is the protocol version the host implements, one of Versions: "0.12".
+	// V is the protocol version the host implements, one of Versions: "0.13".
 	V string `msg:"v"`
 	// CellCSS is a cell's size in CSS pixels (SPEC §5.3); the zero Size
 	// when the host did not say.
@@ -1404,7 +1506,7 @@ type Detector struct {
 
 Detector decides whether the terminal is a hotty host (SDK.md §3.8). It is a state machine with the time passed in, so it behaves the same however the program reads the terminal: the program sends what Start returns, gives it each DA1 answer and each reply it reads, calls Tick at Deadline, and End when the input ends or it gives up.
 
-The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.11 or 0.12, which the host speaks from then on and which the program reads when it must tell them apart. A 0.11 host names a gesture's rotation angle (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
+The terminal is a host when it answers the query with capabilities that decode and name a version the query listed (Versions, SPEC §4): Caps.V is the one it met, 0.11, 0.12 or 0.13, which the host speaks from then on and which the program reads when it must tell them apart. A 0.11 host names a gesture's rotation angle (SDK.md §3.8). Any other answer, an error (EVERSION, from a host that speaks other versions) or capabilities this package cannot read (a 0.1 host's JSON), makes the State Text at once: a host, but not one this program can use (SPEC §4).
 
 Every DA1 answer from the start until Done is detection's, and the program swallows it: it answers the query's fence, or a question asked before, and is no key. A reply that answers the query, ok or an error, is detection's whenever it comes.
 
@@ -1593,7 +1695,8 @@ type Event struct {
 	Checked *bool
 	// Rev is the control's revision (SPEC §6.4), in a change, an input and
 	// a caret: how many changes the user has made to it. SetField sends it
-	// back, so that the host changes nothing the user changed since.
+	// back, so that the host changes nothing the user changed since. In a
+	// motion and a camera it is the Rev of the MotionPlan the stage had.
 	Rev int
 	// Sel is a text field's selection, its anchor then its caret, in bytes
 	// of the value's UTF-8 (SPEC §6.4): in a caret, and in an input from a
@@ -1672,6 +1775,15 @@ type Event struct {
 	// "right", "up", "down" or "back" for dismiss, the snap point as
 	// written for snap (SPEC §9.11). Empty when absent.
 	To string
+	// Travel is how far a motion's gesture went, across and down, in CSS
+	// pixels, {0, 0} for a tap; nil when the detail has none.
+	Travel *Vec2
+	// Drop is the MotionHit.Reorder of the view a motion's picked up view
+	// was let go on; empty for any other motion.
+	Drop string
+	// Camera is the stage's camera at a motion or a camera, {0, 0, 1} for
+	// a plan with none; nil when the detail has none.
+	Camera *Camera
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -2149,6 +2261,131 @@ type Message struct {
 
 Message is one hotty message: a reply or an event from the host, or a command from the program (what a host, a relay or a test decodes). Its control is in the order the keys came, so a relay that forwards it sends the same bytes.
 
+## <a id="MotionHit"></a>type MotionHit
+
+```go
+type MotionHit struct {
+	// Tap is a click's or a tap's.
+	Tap string
+	// Left, Right, Up and Down are a drag's or a scroll's that way.
+	Left, Right, Up, Down string
+	// Reorder is a drag's that picks the view up, after a hold with a
+	// finger or a pen. Event.Drop is the Reorder of the view it was let go
+	// on.
+	Reorder string
+	// Resize is a drag's across a divider. Its routes are named Resize and
+	// "L" for a drag to the left or up, and "R" for one to the right or
+	// down.
+	Resize string
+	// Tip names the route whose views show over the stage while the pointer
+	// is on the view. It is never reported.
+	Tip string
+}
+```
+
+MotionHit names the action each gesture on a view takes; empty for one that takes none.
+
+## <a id="MotionPlan"></a>type MotionPlan
+
+```go
+type MotionPlan struct {
+	// Rev is the plan's revision, from 1: each plan of a stage has a
+	// greater one than the plan before. Events carry the Rev of the plan
+	// they were made on.
+	Rev int
+	// Views are the stage at rest, drawn back to front.
+	Views []MotionView
+	// Routes are the poses the stage's actions lead to, by the action's
+	// name in a MotionHit or Reveal. An action with no route is reported
+	// and moves nothing.
+	Routes map[string]MotionRoute
+	// MS is how long the host takes to animate to this plan and to a
+	// route's pose, in milliseconds, from 0 to MotionMSMax; nil is MotionMS.
+	MS *int
+	// Camera is how the views with World are seen, and makes the stage one
+	// the user pans and zooms; nil for none.
+	Camera *Camera
+	// Reveal names the action a pinch out takes; empty for none.
+	Reveal string
+	// Ack names the action this plan answers: the host, which took the
+	// stage there already, keeps the pose rather than animating to it.
+	Ack string
+	// Shift is how far the views that only one of the two poses has travel
+	// as the host animates to this plan.
+	Shift Vec2
+}
+```
+
+MotionPlan is what a stage shows at rest, and where its gestures can take it (Motion). Nothing in it asks the program for a frame: the host moves from one pose to another by itself, and reports an action taken as EventMotion and a camera moved as EventCamera.
+
+### <a id="MotionOf"></a>func MotionOf
+
+```go
+func MotionOf(m Message) (MotionPlan, error)
+```
+
+MotionOf reads the plan of a place command with motion=1 (SPEC §5.6), as a host or a relay does, checking what it can without the surfaces it names: it is an \*Error with Code EINVAL when the size is not fixed, C is not 1, the body does not decode or is past one of the limits above, a number is out of range, or a view breaks the rules of MotionView. The host checks the rest: that Rev is past the last plan's, and that each Src is a source of the stage and Cells a placed cells surface. Numbers are read whether they came as ints or floats, and a field left out is nil or zero, as in a MotionPlan a program writes.
+
+## <a id="MotionRoute"></a>type MotionRoute
+
+```go
+type MotionRoute struct {
+	// Views are the pose, drawn back to front. None has Cells: a prepared
+	// view shows its Src.
+	Views []MotionView
+	// Camera is how the pose's World views are seen; nil for none.
+	Camera *Camera
+	// Shift is how far the views the other pose lacks travel; {0, 0}
+	// fades them.
+	Shift Vec2
+	// Distance is the travel, in CSS pixels, that takes a drag or a scroll
+	// all the way to the pose; nil is MotionDistance.
+	Distance *float64
+	// Threshold is the travel past which letting go takes the action and
+	// short of which the stage goes back; nil is MotionThreshold.
+	Threshold *float64
+}
+```
+
+MotionRoute is the pose an action leads to. Views with the same ID in both poses move from one to the other, and the rest travel by Shift.
+
+## <a id="MotionView"></a>type MotionView
+
+```go
+type MotionView struct {
+	// ID names the view, once in a pose. Views of one ID in two poses are
+	// one view, moving.
+	ID string
+	// Src is the source it shows (Source), stretched over R; empty for a
+	// view that shows none, such as a region that is only hit.
+	Src string
+	// Cells is the cells surface it shows live (Cells), at most one in a
+	// plan and none in a route; empty for none. It takes its rectangle from
+	// the surface's placement, and neither World, Scroll, Clip nor an Alpha
+	// but 1. Src beside it is what a prepared pose, which shows no cells,
+	// has in its place.
+	Cells string
+	// R is where the view is, in CSS pixels from the stage's top left, or
+	// in the world's with World. Nil only with Cells.
+	R *Rect
+	// Clip cuts the view to a rectangle of the stage, which no camera
+	// moves; nil for none.
+	Clip *Rect
+	// Alpha is how opaque the view is, from 0 to 1; nil is 1.
+	Alpha *float64
+	// World has the plan's Camera place the view.
+	World bool
+	// Scroll names the group of views a wheel or a drag over it scrolls
+	// within their Clip; empty for none.
+	Scroll string
+	// Hit is what the user can do on the view; nil for a view the pointer
+	// goes through, to the one below.
+	Hit *MotionHit
+}
+```
+
+MotionView is a rectangle of a stage, and what it shows.
+
 ## <a id="Move"></a>type Move
 
 ```go
@@ -2545,6 +2782,14 @@ func Readers() []Reader
 ```
 
 Readers returns every Reader in SDK.md §3.10's order.
+
+## <a id="Rect"></a>type Rect
+
+```go
+type Rect struct{ X, Y, W, H float64 }
+```
+
+Rect is a rectangle in CSS pixels: its left and top, then its width and height.
 
 ## <a id="Reply"></a>type Reply
 

@@ -7,12 +7,12 @@ package hotty
 //go:generate msgp -file wire.go -o wire_gen.go -marshal=false -tests=false -unexported
 //msgp:newtime
 //msgp:limit arrays:65536 maps:65536
-//msgp:tuple FormField Point floatPair
+//msgp:tuple FormField Point floatPair floatTriple
 
 // Caps is what a host says about itself in its reply to a query (SPEC §4),
 // and, with only the fields that changed, in a caps event (SPEC §9).
 type Caps struct {
-	// V is the protocol version the host implements, one of Versions: "0.12".
+	// V is the protocol version the host implements, one of Versions: "0.13".
 	V string `msg:"v"`
 	// CellCSS is a cell's size in CSS pixels (SPEC §5.3); the zero Size
 	// when the host did not say.
@@ -305,6 +305,16 @@ type wheelEndDetail struct {
 	To string     `msg:"to,omitempty"`
 }
 
+// motionDetail is a motion's and a camera's: the plan's revision, and the
+// camera as the gesture left it; a motion also has how far it went, and
+// what a picked up view was let go on.
+type motionDetail struct {
+	Rev    int          `msg:"rev"`
+	Travel *floatPair   `msg:"travel,omitempty"`
+	Drop   string       `msg:"drop,omitempty"`
+	Camera *floatTriple `msg:"camera,omitempty"`
+}
+
 type pointerDetail struct {
 	Pointer string `msg:"pointer"`
 }
@@ -401,3 +411,6 @@ type HitCell struct {
 // floatPair is a pair of floats, across and down: a detail with a list of
 // another length, or with an int in it, does not decode (SPEC §3.3).
 type floatPair struct{ X, Y float64 }
+
+// floatTriple is a camera's three floats, read as floatPair is.
+type floatTriple struct{ X, Y, K float64 }

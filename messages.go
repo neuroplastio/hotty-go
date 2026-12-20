@@ -65,6 +65,18 @@ const (
 	// with data-release is dragged, and only then (SPEC §9.11): Event.To is
 	// the to a release would give.
 	EventAim = "aim"
+
+	// EventMotion is an action the user took on a stage (SPEC §9.12): Target
+	// is the action, as the plan's MotionHit or Reveal names it, and the
+	// host has already begun to take the stage to the action's route. The
+	// program answers with the plan of where it is now, its Ack the action.
+	// A gesture that went back sends none.
+	EventMotion = "motion"
+
+	// EventCamera is the user panning or zooming a stage whose plan has a
+	// Camera (SPEC §9.12), now and then while it moves and once it rests:
+	// Event.Camera is where it is. The program sends nothing back.
+	EventCamera = "camera"
 )
 
 // The kinds of pointer, as Pointer Events name them (SPEC §9), in
@@ -119,7 +131,8 @@ type Event struct {
 	Checked *bool
 	// Rev is the control's revision (SPEC §6.4), in a change, an input and
 	// a caret: how many changes the user has made to it. SetField sends it
-	// back, so that the host changes nothing the user changed since.
+	// back, so that the host changes nothing the user changed since. In a
+	// motion and a camera it is the Rev of the MotionPlan the stage had.
 	Rev int
 	// Sel is a text field's selection, its anchor then its caret, in bytes
 	// of the value's UTF-8 (SPEC §6.4): in a caret, and in an input from a
@@ -198,6 +211,15 @@ type Event struct {
 	// "right", "up", "down" or "back" for dismiss, the snap point as
 	// written for snap (SPEC §9.11). Empty when absent.
 	To string
+	// Travel is how far a motion's gesture went, across and down, in CSS
+	// pixels, {0, 0} for a tap; nil when the detail has none.
+	Travel *Vec2
+	// Drop is the MotionHit.Reorder of the view a motion's picked up view
+	// was let go on; empty for any other motion.
+	Drop string
+	// Camera is the stage's camera at a motion or a camera, {0, 0, 1} for
+	// a plan with none; nil when the detail has none.
+	Camera *Camera
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -530,6 +552,16 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Translation, e.To = vec(d.Tr), d.To
 		}
+	case EventMotion:
+		var d motionDetail
+		if decodeBody(b, &d) {
+			e.Rev, e.Travel, e.Drop, e.Camera = d.Rev, vec(d.Travel), d.Drop, (*Camera)(d.Camera)
+		}
+	case EventCamera:
+		var d motionDetail
+		if decodeBody(b, &d) {
+			e.Rev, e.Camera = d.Rev, (*Camera)(d.Camera)
+		}
 	case EventPointer:
 		var d pointerDetail
 		if decodeBody(b, &d) {
@@ -812,6 +844,10 @@ func detailOf(e Event, version string) []byte {
 		d = &coastCancelDetail{Tr: vecPair(e.Translation)}
 	case EventWheelEnd:
 		d = &wheelEndDetail{Tr: vecPair(e.Translation), To: e.To}
+	case EventMotion:
+		d = &motionDetail{Rev: e.Rev, Travel: vecPair(e.Travel), Drop: e.Drop, Camera: (*floatTriple)(e.Camera)}
+	case EventCamera:
+		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera)}
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil
@@ -966,8 +1002,8 @@ func Speaks(query Control) bool {
 
 // SharedVersion is the highest version a query lists (v, SPEC §4) that is
 // among Versions, the one a host that speaks them answers in; false when
-// the query lists none. A host that speaks 0.11 as well answers v=0.11 in
-// 0.11, and v=0.11,0.12 in 0.12.
+// the query lists none. A host that speaks 0.11 and 0.12 as well answers
+// v=0.11 in 0.11, v=0.11,0.12 in 0.12, and v=0.11,0.12,0.13 in 0.13.
 func SharedVersion(query Control) (string, bool) {
 	listed := strings.Split(Get(query, "v"), ",")
 	for _, v := range slices.Backward(Versions()) {
@@ -981,9 +1017,11 @@ func SharedVersion(query Control) (string, bool) {
 // ReplyQuery is a host's answer to a query (SPEC §4), for a host that speaks
 // Versions: caps, as ReplyCaps writes them, with V the version SharedVersion
 // finds, and an EVERSION error when the query lists none, its detail the
-// versions spoken, comma-separated (0.11,0.12). caps.V is replaced, in
-// caps.Raw too; the host speaks that version to the program from then on, which a host that
-// keeps a session's version learns from SharedVersion.
+// versions spoken, comma-separated (0.11,0.12,0.13). caps.V is replaced, in
+// caps.Raw too, and before 0.13 the features that version lacks, FeatureMotion
+// and FeatureCells, are left out; the host speaks that version to the
+// program from then on, which a host that keeps a session's version learns
+// from SharedVersion.
 func ReplyQuery(query Control, caps Caps) string {
 	n := Get(query, "n")
 	v, ok := SharedVersion(query)
@@ -994,6 +1032,15 @@ func ReplyQuery(query Control, caps Caps) string {
 		// Raw, a relay's, names the version of the host behind it: say the
 		// one answered, and pass the rest on.
 		caps = Merge(caps, Caps{V: v, Raw: encodeBody(&Caps{V: v})})
+	}
+	later := func(f string) bool { return f == FeatureMotion || f == FeatureCells }
+	if versionBefore(v, "0.13") && slices.ContainsFunc(caps.Features, later) {
+		had := slices.DeleteFunc(slices.Clone(caps.Features), later)
+		raw := encodeBody(&Caps{V: v, Features: had})
+		if len(had) == 0 {
+			raw = msgp.AppendArrayHeader(msgp.AppendString(msgp.AppendMapHeader(nil, 1), "features"), 0)
+		}
+		caps = Merge(caps, Caps{V: v, Features: had, Raw: raw})
 	}
 	return ReplyCaps(n, caps)
 }
@@ -1076,8 +1123,8 @@ func (e *Error) Error() string {
 }
 
 // HasFeature reports whether the host has an optional feature (SPEC §4):
-// FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu or
-// FeatureBackdrop. Everything else a host of its version does, it does.
+// FeaturePassthrough, FeatureHover, FeatureCount, FeatureMenu,
+// FeatureBackdrop, FeatureFeedback, FeatureMotion or FeatureCells. Everything else a host of its version does, it does.
 func HasFeature(c Caps, feature string) bool { return slices.Contains(c.Features, feature) }
 
 // Light reports whether the terminal's colour scheme is light.

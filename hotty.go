@@ -60,8 +60,8 @@ const (
 	MaxName = 64
 	// Version is the protocol version this package speaks first: the newest
 	// it speaks, and the one it writes in its capabilities (SPEC §4). It
-	// speaks 0.11 as well: Versions.
-	Version = "0.12"
+	// speaks 0.11 and 0.12 as well: Versions.
+	Version = "0.13"
 
 	prefix = "\x1b]" + Number + ";"
 	st     = "\x1b\\"
@@ -89,7 +89,9 @@ const (
 	FeatureCount       = "count"       // it says that a click repeats one before it (SPEC §9)
 	FeatureMenu        = "menu"        // it keeps a program's menu, shows its levels and lets the user pick from it (SPEC §10.7)
 	FeatureBackdrop    = "backdrop"    // it draws a placement with b=1 under the cells (Placement.Backdrop, SPEC §5.2)
-	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say (SPEC §9.11)
+	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say, and in 0.13 data-pan-gain (SPEC §9.11)
+	FeatureMotion      = "motion"      // it moves the views of a stage itself, as a plan says; 0.13 (Motion, SPEC §5.6)
+	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
 )
 
 // Flag is a surface's p, f or v (SPEC §5.2): absent, On or Off. The zero
@@ -405,8 +407,8 @@ func SurfaceName(s string) string {
 }
 
 // Versions are the protocol versions this package speaks, oldest first:
-// 0.11 and 0.12 (SPEC §4, §15). Its query lists them, a Detector takes a host that
+// 0.11, 0.12 and 0.13 (SPEC §4, §15). Its query lists them, a Detector takes a host that
 // answers in any of them, and ReplyQuery answers a program in the highest one
 // the program and this package share. Version is the last: versions compare
 // as numbers, so 0.12 is after 0.9.
-func Versions() []string { return []string{"0.11", Version} }
+func Versions() []string { return []string{"0.11", "0.12", Version} }

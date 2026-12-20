@@ -9,7 +9,7 @@ import (
 
 // Query asks whether the terminal is a hotty host that speaks a version in
 // Versions, fenced by Primary Device Attributes (SPEC §4): it lists them,
-// v=0.11,0.12, and a host replies to the query, numbered n, before the DA1
+// v=0.11,0.12,0.13, and a host replies to the query, numbered n, before the DA1
 // answer every terminal sends, in the highest version they share or with
 // EVERSION. A DA1 answer with no reply before it means there is no
 // host. Late asks for a late answer as well.
@@ -62,7 +62,11 @@ func WithdrawLate() string {
 // the document is sent Detached. It is answered on error: EQUOTA when the
 // host holds no more surfaces.
 func Doc(surface, html string, opts ...DocOption) string {
-	ctl := Control{{"a", "doc"}, {"s", surface}}
+	return doc(Control{{"a", "doc"}, {"s", surface}}, html, opts)
+}
+
+// doc is a doc command with its options.
+func doc(ctl Control, html string, opts []DocOption) string {
 	var replies []ReplyOption
 	compress := true
 	for _, o := range opts {

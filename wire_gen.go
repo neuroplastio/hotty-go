@@ -5715,6 +5715,71 @@ func (z floatPair) Msgsize() (s int) {
 }
 
 // DecodeMsg implements msgp.Decodable
+func (z *floatTriple) DecodeMsg(dc *msgp.Reader) (err error) {
+	var zb0001 uint32
+	zb0001, err = dc.ReadArrayHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitArrays {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	if zb0001 != 3 {
+		err = msgp.ArrayError{Wanted: 3, Got: zb0001}
+		return
+	}
+	z.X, err = dc.ReadFloat64()
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	z.Y, err = dc.ReadFloat64()
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	z.K, err = dc.ReadFloat64()
+	if err != nil {
+		err = msgp.WrapError(err, "K")
+		return
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z floatTriple) EncodeMsg(en *msgp.Writer) (err error) {
+	// array header, size 3
+	err = en.Append(0x93)
+	if err != nil {
+		return
+	}
+	err = en.WriteFloat64(z.X)
+	if err != nil {
+		err = msgp.WrapError(err, "X")
+		return
+	}
+	err = en.WriteFloat64(z.Y)
+	if err != nil {
+		err = msgp.WrapError(err, "Y")
+		return
+	}
+	err = en.WriteFloat64(z.K)
+	if err != nil {
+		err = msgp.WrapError(err, "K")
+		return
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z floatTriple) Msgsize() (s int) {
+	s = 1 + msgp.Float64Size + msgp.Float64Size + msgp.Float64Size
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
 func (z *gestureDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 	var field []byte
 	_ = field
@@ -6900,6 +6965,262 @@ func (z *inputDetail) EncodeMsg(en *msgp.Writer) (err error) {
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *inputDetail) Msgsize() (s int) {
 	s = 1 + 6 + msgp.StringPrefixSize + len(z.Value) + 4 + msgp.IntSize + 4 + msgp.ArrayHeaderSize + (len(z.Sel) * (msgp.IntSize))
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
+func (z *motionDetail) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "rev":
+			z.Rev, err = dc.ReadInt()
+			if err != nil {
+				err = msgp.WrapError(err, "Rev")
+				return
+			}
+		case "travel":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Travel")
+					return
+				}
+				z.Travel = nil
+			} else {
+				if z.Travel == nil {
+					z.Travel = new(floatPair)
+				}
+				var zb0002 uint32
+				zb0002, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Travel")
+					return
+				}
+				if zb0002 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0002 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0002}
+					return
+				}
+				z.Travel.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Travel", "X")
+					return
+				}
+				z.Travel.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Travel", "Y")
+					return
+				}
+			}
+		case "drop":
+			z.Drop, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "Drop")
+				return
+			}
+		case "camera":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "Camera")
+					return
+				}
+				z.Camera = nil
+			} else {
+				if z.Camera == nil {
+					z.Camera = new(floatTriple)
+				}
+				var zb0003 uint32
+				zb0003, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "Camera")
+					return
+				}
+				if zb0003 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0003 != 3 {
+					err = msgp.ArrayError{Wanted: 3, Got: zb0003}
+					return
+				}
+				z.Camera.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "X")
+					return
+				}
+				z.Camera.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "Y")
+					return
+				}
+				z.Camera.K, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "K")
+					return
+				}
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z *motionDetail) EncodeMsg(en *msgp.Writer) (err error) {
+	// check for omitted fields
+	zb0001Len := uint32(4)
+	var zb0001Mask uint8 /* 4 bits */
+	_ = zb0001Mask
+	if z.Travel == nil {
+		zb0001Len--
+		zb0001Mask |= 0x2
+	}
+	if z.Drop == "" {
+		zb0001Len--
+		zb0001Mask |= 0x4
+	}
+	if z.Camera == nil {
+		zb0001Len--
+		zb0001Mask |= 0x8
+	}
+	// variable map header, size zb0001Len
+	err = en.Append(0x80 | uint8(zb0001Len))
+	if err != nil {
+		return
+	}
+
+	// skip if no fields are to be emitted
+	if zb0001Len != 0 {
+		// write "rev"
+		err = en.Append(0xa3, 0x72, 0x65, 0x76)
+		if err != nil {
+			return
+		}
+		err = en.WriteInt(z.Rev)
+		if err != nil {
+			err = msgp.WrapError(err, "Rev")
+			return
+		}
+		if (zb0001Mask & 0x2) == 0 { // if not omitted
+			// write "travel"
+			err = en.Append(0xa6, 0x74, 0x72, 0x61, 0x76, 0x65, 0x6c)
+			if err != nil {
+				return
+			}
+			if z.Travel == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Travel.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Travel", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Travel.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Travel", "Y")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x4) == 0 { // if not omitted
+			// write "drop"
+			err = en.Append(0xa4, 0x64, 0x72, 0x6f, 0x70)
+			if err != nil {
+				return
+			}
+			err = en.WriteString(z.Drop)
+			if err != nil {
+				err = msgp.WrapError(err, "Drop")
+				return
+			}
+		}
+		if (zb0001Mask & 0x8) == 0 { // if not omitted
+			// write "camera"
+			err = en.Append(0xa6, 0x63, 0x61, 0x6d, 0x65, 0x72, 0x61)
+			if err != nil {
+				return
+			}
+			if z.Camera == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				// array header, size 3
+				err = en.Append(0x93)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.Camera.X)
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "X")
+					return
+				}
+				err = en.WriteFloat64(z.Camera.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "Y")
+					return
+				}
+				err = en.WriteFloat64(z.Camera.K)
+				if err != nil {
+					err = msgp.WrapError(err, "Camera", "K")
+					return
+				}
+			}
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z *motionDetail) Msgsize() (s int) {
+	s = 1 + 4 + msgp.IntSize + 7
+	if z.Travel == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 5 + msgp.StringPrefixSize + len(z.Drop) + 7
+	if z.Camera == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size + msgp.Float64Size
+	}
 	return
 }
 

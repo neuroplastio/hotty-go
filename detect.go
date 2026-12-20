@@ -51,7 +51,7 @@ const (
 //
 // The terminal is a host when it answers the query with capabilities that
 // decode and name a version the query listed (Versions, SPEC §4): Caps.V
-// is the one it met, 0.11 or 0.12, which the host speaks from then on and
+// is the one it met, 0.11, 0.12 or 0.13, which the host speaks from then on and
 // which the program reads when it must tell them apart. A 0.11 host names
 // a gesture's rotation angle (SDK.md §3.8). Any
 // other answer, an error (EVERSION, from a host that speaks other

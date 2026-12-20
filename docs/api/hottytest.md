@@ -22,13 +22,15 @@ h.Click("tool-card", "retry")                 // what the user does
 h.Key("Tab")                                  // keys, as SPEC §10.2 has a host take them
 ```
 
-The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.12 and 0.11 (HOST.md §5): a 0.11 session hears a gesture's turn as angle. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
+The host keeps every surface's document as the program's commands leave it, with the delta operations and the morph of SPEC §6, and answers each command as SPEC §3.6 has hosts do. It passes the hotty conformance vectors' send, inspect and key steps that need no layout (SDK.md §4.4). It skips vectors that require scroll, steps, drop, view, layout or other features it lacks. It speaks 0.13, 0.12 and 0.11 (HOST.md §5): a 0.11 session hears a gesture's turn as angle, and one before 0.13 has no stages. It lays nothing out and draws no pixels: a placement with auto rows gets an estimate (AutoRows), nothing in it scrolls, and a test says where in an element a pointer is (ContextMenuStep, ClickStep, DragStartStep). A document change that invalidates the focused element keeps the surface keyboard on the body, committing a user edit if the control is still in the document.
 
 A placement made on the alternate screen goes with it, and so does its surface (SPEC §5.4). A full reset (RIS) deletes every surface.
 
 It keeps each control's rev and each text field's selection, focused or not, as a=field reads them (SPEC §6.4; Surface.Rev, Surface.Selection), takes a=field as a host does, and sends the rev in input and change and the selection in input and caret (data-on~=caret). Its text fields keep no history of their edits: it does not claim the undo feature.
 
 It keeps the touch areas the program names (a=touch, SPEC §9.6) for each screen, as a host does, and checks them as one does (TouchAreas); no finger reaches them. On surfaces it plays the kind of pointer the user points with (UsePointer, and the pointer event a query asks for), each finger's drag (TouchDragStart), a gesture (GestureStart) and the wheel over an element that takes it (Wheel), with the cells and steps the test gives (SPEC §9, §9.1, §9.8, §9.9).
+
+It keeps a stage's plan (SPEC §5.6; Surface.Plan, Composed), checked against its sources and its cells surface as a host does, in a session the program opened in 0.13. It animates nothing: StageTap, StageDrag, StageReveal and StageCamera play what the user does on one, and the stage then waits for the program's plan, as one whose animation is over does.
 
 It also answers the queries terminals answer: Primary Device Attributes, the cursor's position, the background colour, and, when asked to (KittyGraphics), the kitty graphics query. It keeps the cells the program printed, as rows (Screen) and as the lines it wrote (Lines), and where it left the cursor (Cursor).
 
@@ -61,6 +63,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) ClickStep(surface, id string, x, y int, keys ...string) error`](#Host.ClickStep)
   - [`func (h *Host) Close() error`](#Host.Close)
   - [`func (h *Host) Commands() []hotty.Message`](#Host.Commands)
+  - [`func (h *Host) Composed(stage string) string`](#Host.Composed)
   - [`func (h *Host) ContextMenu(surface, id string, c, r int, keys ...string) error`](#Host.ContextMenu)
   - [`func (h *Host) ContextMenuStep(surface, id string, c, r, x, y int, keys ...string) error`](#Host.ContextMenuStep)
   - [`func (h *Host) Cursor() (col, row int, shown bool)`](#Host.Cursor)
@@ -108,6 +111,10 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Resource(id string) (mime string, data []byte, ok bool)`](#Host.Resource)
   - [`func (h *Host) Screen() string`](#Host.Screen)
   - [`func (h *Host) Shown() []hotty.MenuItem`](#Host.Shown)
+  - [`func (h *Host) StageCamera(stage string, c hotty.Camera) error`](#Host.StageCamera)
+  - [`func (h *Host) StageDrag(stage, view string, travel hotty.Vec2, onto string) (action string, err error)`](#Host.StageDrag)
+  - [`func (h *Host) StageReveal(stage string) error`](#Host.StageReveal)
+  - [`func (h *Host) StageTap(stage, view string) error`](#Host.StageTap)
   - [`func (h *Host) Submit(surface, id string) error`](#Host.Submit)
   - [`func (h *Host) Surface(name string) *Surface`](#Host.Surface)
   - [`func (h *Host) Surfaces() []*Surface`](#Host.Surfaces)
@@ -135,6 +142,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
 - [`type Surface`](#Surface)
   - [`func (s *Surface) At() (col, row int)`](#Surface.At)
   - [`func (s *Surface) Attr(id, name string) (string, bool)`](#Surface.Attr)
+  - [`func (s *Surface) Cells() bool`](#Surface.Cells)
   - [`func (s *Surface) Detached() bool`](#Surface.Detached)
   - [`func (s *Surface) Element(id string) (e Element, ok bool)`](#Surface.Element)
   - [`func (s *Surface) Fit() bool`](#Surface.Fit)
@@ -144,9 +152,11 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (s *Surface) Name() string`](#Surface.Name)
   - [`func (s *Surface) Placed() bool`](#Surface.Placed)
   - [`func (s *Surface) Placement() hotty.Placement`](#Surface.Placement)
+  - [`func (s *Surface) Plan() *hotty.MotionPlan`](#Surface.Plan)
   - [`func (s *Surface) Press() bool`](#Surface.Press)
   - [`func (s *Surface) Rev(id string) (rev int, ok bool)`](#Surface.Rev)
   - [`func (s *Surface) Selection(id string) (anchor, caret int, ok bool)`](#Surface.Selection)
+  - [`func (s *Surface) Stage() string`](#Surface.Stage)
   - [`func (s *Surface) Text() string`](#Surface.Text)
   - [`func (s *Surface) TextOf(id string) string`](#Surface.TextOf)
   - [`func (s *Surface) Value(id string) (string, bool)`](#Surface.Value)
@@ -173,6 +183,19 @@ var (
 
 Errors of the user's actions.
 
+<a id="ErrNotStage"></a><a id="ErrNoView"></a><a id="ErrTaking"></a><a id="ErrNoAction"></a>
+
+```go
+var (
+	ErrNotStage = errors.New("hottytest: the surface is not a stage")
+	ErrNoView   = errors.New("hottytest: the plan has no such view")
+	ErrTaking   = errors.New("hottytest: the stage waits for the program's plan")
+	ErrNoAction = errors.New("hottytest: the plan has no action for this")
+)
+```
+
+Errors of the user's actions on a stage.
+
 ## <a id="Body"></a>func Body
 
 ```go
@@ -187,7 +210,7 @@ Body is a body written as JSON, as the msgpack a host sends (SPEC §3.3): a numb
 func DefaultCaps() hotty.Caps
 ```
 
-DefaultCaps are the capabilities a Host reports unless Caps says otherwise. Its features are the ones it can honour: it lays nothing out, so it has no passthrough, but it hears where the pointer is (hover), counts clicks (count, DoubleClick) and records the menu a program shows (menu, Menu). It draws nothing under the cells either, so it has no backdrop: it keeps a placement's Backdrop as the program sent it (Surface.Placement), and does what a host without the feature does, which places the surface above the cells (SPEC §5.2).
+DefaultCaps are the capabilities a Host reports unless Caps says otherwise. Its features are the ones it can honour: it lays nothing out, so it has no passthrough, but it hears where the pointer is (hover), counts clicks (count, DoubleClick) and records the menu a program shows (menu, Menu). It draws nothing under the cells either, so it has no backdrop: it keeps a placement's Backdrop as the program sent it (Surface.Placement), and does what a host without the feature does, which places the surface above the cells (SPEC §5.2). It moves no stage's views, but checks and keeps their plans (motion, cells; Surface.Plan), and a test says what the user does on one (StageTap, StageDrag).
 
 ## <a id="Child"></a>type Child
 
@@ -351,6 +374,14 @@ func (h *Host) Commands() []hotty.Message
 ```
 
 Commands are the hotty messages the program sent, in order.
+
+### <a id="Host.Composed"></a>func (*Host) Composed
+
+```go
+func (h *Host) Composed(stage string) string
+```
+
+Composed is the text a stage shows at rest, for a test: its plan's views from back to front, a line for each that shows something, its id, then what its source says or the name of its cells.
 
 ### <a id="Host.ContextMenu"></a>func (*Host) ContextMenu
 
@@ -747,6 +778,38 @@ func (h *Host) Shown() []hotty.MenuItem
 
 Shown is the level of the menu that the host shows (a=menu:show=1, SPEC §10.7): the items of the group the program's keys reach that have a key, in order. It is nil when no level shows: the program showed none or hid it, or the user's Escape or a key the level does not list hid it, or the keys reach no group, or no item there has a key.
 
+### <a id="Host.StageCamera"></a>func (*Host) StageCamera
+
+```go
+func (h *Host) StageCamera(stage string, c hotty.Camera) error
+```
+
+StageCamera pans and zooms a stage whose plan has a Camera to c, kept within hotty.CameraMin and CameraMax (SPEC §5.6): the program hears EventCamera.
+
+### <a id="Host.StageDrag"></a>func (*Host) StageDrag
+
+```go
+func (h *Host) StageDrag(stage, view string, travel hotty.Vec2, onto string) (action string, err error)
+```
+
+StageDrag drags a view of a stage's plan by travel, in CSS pixels, with the mouse, and lets it go over the view onto ("" for none), and reports the action taken (SPEC §5.6): the program hears EventMotion with it. It is "", with no event, for a drag let go short of its route's Threshold, which the host takes back by itself. The way the drag goes is that of the longer of travel's two. A stage whose plan has a Camera pans instead, and the program hears EventCamera.
+
+### <a id="Host.StageReveal"></a>func (*Host) StageReveal
+
+```go
+func (h *Host) StageReveal(stage string) error
+```
+
+StageReveal pinches a stage out, far enough to take its plan's Reveal (SPEC §5.6): the program hears EventMotion with it.
+
+### <a id="Host.StageTap"></a>func (*Host) StageTap
+
+```go
+func (h *Host) StageTap(stage, view string) error
+```
+
+StageTap clicks a view of a stage's plan (SPEC §5.6): the program hears EventMotion with the view's Tap. ErrNoAction, and no event, where it has none, and ErrTaking while the stage waits for the plan that answers the action before.
+
 ### <a id="Host.Submit"></a>func (*Host) Submit
 
 ```go
@@ -968,6 +1031,14 @@ func (s *Surface) Attr(id, name string) (string, bool)
 
 Attr is an attribute of the element with an id.
 
+### <a id="Surface.Cells"></a>func (*Surface) Cells
+
+```go
+func (s *Surface) Cells() bool
+```
+
+Cells reports whether the surface is a cells surface (hotty.Cells).
+
 ### <a id="Surface.Detached"></a>func (*Surface) Detached
 
 ```go
@@ -1040,6 +1111,14 @@ func (s *Surface) Placement() hotty.Placement
 
 Placement is the surface's last placement, as the program sent it; Rows is the rows the host chose when the program asked for auto, 0 while no terminal has laid it out (NoTerminal).
 
+### <a id="Surface.Plan"></a>func (*Surface) Plan
+
+```go
+func (s *Surface) Plan() *hotty.MotionPlan
+```
+
+Plan is the stage's plan, as the program last sent it with each view's cells given their rectangle: nil for a surface that is no stage, or is hidden. It is the host's own, to read and not to change.
+
 ### <a id="Surface.Press"></a>func (*Surface) Press
 
 ```go
@@ -1063,6 +1142,14 @@ func (s *Surface) Selection(id string) (anchor, caret int, ok bool)
 ```
 
 Selection is a text field's selection, focused or not, as a=field counts it (SPEC §6.4): its anchor, then its caret, in bytes of its value; the two are the same when nothing is selected. ok is false when there is no element with the id, or it is not a text field.
+
+### <a id="Surface.Stage"></a>func (*Surface) Stage
+
+```go
+func (s *Surface) Stage() string
+```
+
+Stage is the surface a source was made for (hotty.Source), "" for any other. Its Placement then has the source's size.
 
 ### <a id="Surface.Text"></a>func (*Surface) Text
 

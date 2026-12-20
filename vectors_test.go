@@ -28,7 +28,7 @@ var features = map[string]bool{
 	"decode.unterminated": true,
 	"scanner.da1":         true,
 	"graphemes":           true,
-	"speaks-0.11":         true, // this package speaks 0.11 as well as 0.12 (SPEC §15)
+	"speaks-0.11":         true, // this package speaks 0.11 and 0.12 as well as 0.13 (SPEC §15)
 }
 
 func applies(t *testing.T, requires []string) {
@@ -155,6 +155,18 @@ func build(t *testing.T, name string, args, options map[string]any, order []stri
 		return Place(str("surface"), placement(args["placement"]), opts...)
 	case "place_at":
 		return PlaceAt(str("surface"), num("x"), num("y"), placement(args["placement"]), opts...)
+	case "source":
+		var docOpts []DocOption
+		for _, o := range opts {
+			docOpts = append(docOpts, o)
+		}
+		return Source(str("surface"), str("stage"), num("cols"), num("rows"), str("html"), docOpts...)
+	case "cells":
+		return Cells(str("surface"), opts...)
+	case "motion":
+		plan, _ := json.Marshal(args["plan"])
+		generic := MotionBody(str("surface"), num("cols"), num("rows"), body(string(plan)), opts...)
+		return Motion(str("surface"), num("cols"), num("rows"), planOf(t, generic), opts...)
 	case "hide":
 		return Hide(str("surface"), opts...)
 	case "delta":
@@ -243,6 +255,16 @@ func build(t *testing.T, name string, args, options map[string]any, order []stri
 	}
 	t.Fatalf("no builder %q", name)
 	return ""
+}
+
+// planOf is the typed plan of a motion command.
+func planOf(t *testing.T, cmd string) MotionPlan {
+	t.Helper()
+	p, err := MotionOf(decodeOne(t, cmd))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
 }
 
 // fieldChange reads a set_field vector's change: a key it lists is a field
@@ -662,11 +684,15 @@ func eventView(e Event) map[string]any {
 		}
 		view["view"] = map[string]any{"areas": areas, "at_end": v.AtEnd}
 	}
-	for k, v := range map[string]*Vec2{"translation": e.Translation, "velocity": e.Velocity, "origin": e.Origin, "offset": e.Offset} {
+	for k, v := range map[string]*Vec2{"translation": e.Translation, "velocity": e.Velocity, "origin": e.Origin, "offset": e.Offset, "travel": e.Travel} {
 		if v != nil {
 			view[k] = []float64{v.X, v.Y}
 		}
 	}
+	if c := e.Camera; c != nil {
+		view["camera"] = []float64{c.X, c.Y, c.K}
+	}
+	view["drop"] = e.Drop
 	view["to"] = e.To
 	return view
 }
