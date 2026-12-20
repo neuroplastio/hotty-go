@@ -59,7 +59,8 @@ type MotionPlan struct {
 	Views []MotionView
 	// Routes are the poses the stage's actions lead to, by the action's
 	// name in a MotionHit or Reveal. An action with no route is reported
-	// and moves nothing.
+	// and moves nothing. The stage takes no other action until the program
+	// answers one with its next plan, one that changes nothing included.
 	Routes map[string]MotionRoute
 	// MS is how long the host takes to animate to this plan and to a
 	// route's pose, in milliseconds, from 0 to MotionMSMax; nil is MotionMS.
@@ -243,6 +244,13 @@ func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption
 // map: a plan another program made, or one with fields MotionPlan lacks.
 func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption) string {
 	return command(Control{{"a", "place"}, {"s", surface}, {"c", strconv.Itoa(cols)}, {"r", strconv.Itoa(rows)}, {"C", "1"}, {"motion", "1"}}, body, ReplyOnError, opts)
+}
+
+// MotionHome is Motion for a program whose cursor is elsewhere: it saves the
+// cursor (DECSC), moves it to the screen's top left, where a stage is,
+// places the stage, and restores it (DECRC), as PlaceAt does.
+func MotionHome(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string {
+	return "\x1b7\x1b[H" + Motion(surface, cols, rows, plan, opts...) + "\x1b8"
 }
 
 // SourceOf reads the stage and the size of a doc command that makes a

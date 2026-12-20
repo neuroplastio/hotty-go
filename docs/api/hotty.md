@@ -67,6 +67,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func MorphTo(surface, target, html string, opts ...ReplyOption) string`](#MorphTo)
 - [`func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string`](#Motion)
 - [`func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption) string`](#MotionBody)
+- [`func MotionHome(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string`](#MotionHome)
 - [`func ParseKey(name string) (canonical string, ok bool)`](#ParseKey)
 - [`func Place(surface string, p Placement, opts ...ReplyOption) string`](#Place)
 - [`func PlaceAt(surface string, x, y int, p Placement, opts ...ReplyOption) string`](#PlaceAt)
@@ -807,6 +808,14 @@ func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption
 ```
 
 MotionBody is Motion with the plan's body as it goes out, one msgpack map: a plan another program made, or one with fields MotionPlan lacks.
+
+## <a id="MotionHome"></a>func MotionHome
+
+```go
+func MotionHome(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string
+```
+
+MotionHome is Motion for a program whose cursor is elsewhere: it saves the cursor (DECSC), moves it to the screen's top left, where a stage is, places the stage, and restores it (DECRC), as PlaceAt does.
 
 ## <a id="ParseKey"></a>func ParseKey
 
@@ -2297,7 +2306,8 @@ type MotionPlan struct {
 	Views []MotionView
 	// Routes are the poses the stage's actions lead to, by the action's
 	// name in a MotionHit or Reveal. An action with no route is reported
-	// and moves nothing.
+	// and moves nothing. The stage takes no other action until the program
+	// answers one with its next plan, one that changes nothing included.
 	Routes map[string]MotionRoute
 	// MS is how long the host takes to animate to this plan and to a
 	// route's pose, in milliseconds, from 0 to MotionMSMax; nil is MotionMS.

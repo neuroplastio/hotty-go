@@ -83,29 +83,35 @@ func TestStage(t *testing.T) {
 	send(h, hotty.Delta("ink", []hotty.Op{hotty.OpMorph("", "<p>Ink two</p>")}), hotty.Motion("scene", 80, 24, next))
 
 	// An action with no route is reported, and moves nothing.
-	for range 2 {
-		if err := h.StageTap("scene", "rail"); err != nil {
-			t.Error(err)
-		}
+	// The stage waits for its answer too.
+	rev := 2
+	answer := func() { rev++; send(h, hotty.Motion("scene", 80, 24, aPlan(rev))) }
+	if err := h.StageTap("scene", "rail"); err != nil {
+		t.Error(err)
 	}
-	tap := `ev motion t=open {"camera":[0,0,1],"rev":2,"travel":[0,0]}`
-	expect(t, sent(h), tap, tap)
+	if err := h.StageTap("scene", "rail"); !errors.Is(err, ErrTaking) {
+		t.Errorf("a tap while it waits: %v", err)
+	}
+	expect(t, sent(h), `ev motion t=open {"camera":[0,0,1],"rev":2,"travel":[0,0]}`)
+	answer()
 	if a, _ := h.StageDrag("scene", "divider", hotty.Vec2{X: 9}, ""); a != "split" {
 		t.Errorf("a divider takes %q", a)
 	}
+	answer()
 	if a, _ := h.StageDrag("scene", "a", hotty.Vec2{Y: 20}, "b"); a != "a" {
 		t.Errorf("a row takes %q", a)
 	}
+	answer()
 	if a, err := h.StageDrag("scene", "a", hotty.Vec2{Y: 20}, "label"); a != "" || err != nil {
 		t.Errorf("a row let go on nothing takes %q (%v)", a, err)
 	}
 	if err := h.StageReveal("scene"); err != nil {
 		t.Error(err)
 	}
-	expect(t, sent(h), `ev motion t=split {"camera":[0,0,1],"rev":2,"travel":[9,0]}`,
-		`ev motion t=a {"camera":[0,0,1],"drop":"b","rev":2,"travel":[0,20]}`,
-		`ev motion t=forest {"camera":[0,0,1],"rev":2,"travel":[0,0]}`)
-	send(h, hotty.Motion("scene", 80, 24, aPlan(3)))
+	expect(t, sent(h), `ev motion t=split {"camera":[0,0,1],"rev":3,"travel":[9,0]}`,
+		`ev motion t=a {"camera":[0,0,1],"drop":"b","rev":4,"travel":[0,20]}`,
+		`ev motion t=forest {"camera":[0,0,1],"rev":5,"travel":[0,0]}`)
+	answer()
 	for view, want := range map[string]error{"label": ErrNoAction, "none": ErrNoView, "a": ErrNoAction} {
 		if err := h.StageTap("scene", view); !errors.Is(err, want) {
 			t.Errorf("a tap on %s: %v", view, err)
@@ -143,11 +149,11 @@ func TestStageCamera(t *testing.T) {
 	if err := h.StageCamera("scene", hotty.Camera{X: 1, Y: 2, K: 9}); err != nil {
 		t.Error(err)
 	}
-	if err := h.StageTap("scene", "card"); err != nil {
-		t.Error(err)
-	}
 	if err := h.StageReveal("scene"); !errors.Is(err, ErrNoAction) {
 		t.Errorf("a pinch that reveals a camera's stage: %v", err)
+	}
+	if err := h.StageTap("scene", "card"); err != nil {
+		t.Error(err)
 	}
 	expect(t, sent(h), `ev camera t= {"camera":[-5,4,1],"rev":1}`, `ev camera t= {"camera":[1,2,1.5],"rev":1}`,
 		`ev motion t=open {"camera":[1,2,1.5],"rev":1,"travel":[0,0]}`)

@@ -176,14 +176,12 @@ func (h *Host) stageView(stage, view string) (*Surface, hotty.MotionHit, error) 
 }
 
 // act reports an action taken, and has the stage wait for the plan that
-// answers it when the action has a route.
+// answers it (SPEC §9.12).
 func (h *Host) act(s *Surface, action string, travel hotty.Vec2, drop string) error {
 	if action == "" {
 		return ErrNoAction
 	}
-	if _, ok := s.plan.Routes[action]; ok {
-		s.taking = action
-	}
+	s.taking = action
 	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Kind: hotty.EventMotion, Target: action,
 		Rev: s.plan.Rev, Travel: &travel, Drop: drop, Camera: &s.camera}))
 	return nil

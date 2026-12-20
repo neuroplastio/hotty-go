@@ -66,6 +66,9 @@ func TestMotionPlan(t *testing.T) {
 			t.Fatal("a plan is not always the same bytes")
 		}
 	}
+	if got := MotionHome("scene", 120, 36, p); got != "\x1b7\x1b[H"+out+"\x1b8" {
+		t.Errorf("MotionHome is not Motion at home: %q", got)
+	}
 	if MotionBody("scene", 120, 36, m.Payload) != out {
 		t.Error("MotionBody is not Motion")
 	}
