@@ -97,6 +97,32 @@ type TouchArea struct {
 	Drag string `msg:"drag"`
 }
 
+// Zone is an area of the screen's cells that takes a swipe, a gesture or a
+// modified wheel for the program (Zones, SPEC §9.13). ID names it in the
+// events it gets (Event.Target), with a surface name's syntax (ValidName),
+// each zone's its own. C and R are the first column and row it covers,
+// counted from 0 at the screen's top left, and W and H the columns and rows
+// it spans, at least 1 each. It asks for at least one input: Swipe, Gesture,
+// or a wheel with one of the modifier masks in Wheel (ModShift, …, from 1
+// to 15, each once), an exact match of the mods held: [ModSuper] takes a
+// wheel with Super alone.
+type Zone struct {
+	ID      string `msg:"id"`
+	C       int    `msg:"c"`
+	R       int    `msg:"r"`
+	W       int    `msg:"w"`
+	H       int    `msg:"h"`
+	Swipe   bool   `msg:"swipe,omitempty"`
+	Gesture bool   `msg:"gesture,omitempty"`
+	Wheel   []int  `msg:"wheel,omitempty"`
+}
+
+// zonesBody is the body of an a=zones (SPEC §9.13). Zones writes it;
+// ZonesOf reads it, checking each zone has its id and cells.
+type zonesBody struct {
+	Areas []Zone `msg:"areas"`
+}
+
 // fieldBody is the body of an a=field (SPEC §6.4), as FieldChange says
 // it: Rev is nil when the body has none, and Sel holds the anchor and the
 // caret.
@@ -278,6 +304,18 @@ type gestureDetail struct {
 	Tr       *floatPair `msg:"translation,omitempty"`
 	Origin   *floatPair `msg:"origin,omitempty"`
 	To       string     `msg:"to,omitempty"`
+	Cut      bool       `msg:"cut,omitempty"`
+}
+
+// swipeDetail is a swipestart's, a swipe's and a swipeend's (SPEC
+// §9.13): the start cell, the pointer, the translation since the start,
+// and on a swipeend whether it was cut.
+type swipeDetail struct {
+	C       *int       `msg:"c,omitempty"`
+	R       *int       `msg:"r,omitempty"`
+	Pointer string     `msg:"pointer,omitempty"`
+	Tr      *floatPair `msg:"translation,omitempty"`
+	Cut     bool       `msg:"cut,omitempty"`
 }
 
 type wheelDetail struct {

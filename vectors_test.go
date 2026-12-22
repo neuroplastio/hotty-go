@@ -243,6 +243,21 @@ func build(t *testing.T, name string, args, options map[string]any, order []stri
 			areas = append(areas, TouchArea{C: n("c"), R: n("r"), W: n("w"), H: n("h"), Drag: drag})
 		}
 		return Touch(areas, opts...)
+	case "zones":
+		var zones []Zone
+		for _, a := range asSlice(args["areas"]) {
+			a := asMap(a)
+			n := func(k string) int { f, _ := a[k].(float64); return int(f) }
+			id, _ := a["id"].(string)
+			swipe, _ := a["swipe"].(bool)
+			gesture, _ := a["gesture"].(bool)
+			z := Zone{ID: id, C: n("c"), R: n("r"), W: n("w"), H: n("h"), Swipe: swipe, Gesture: gesture}
+			for _, m := range asSlice(a["wheel"]) {
+				z.Wheel = append(z.Wheel, int(m.(float64)))
+			}
+			zones = append(zones, z)
+		}
+		return Zones(zones, opts...)
 	case "sync":
 		var cmds []string
 		for _, c := range args["commands"].([]any) {

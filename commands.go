@@ -1,6 +1,7 @@
 package hotty
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -444,7 +445,7 @@ func TouchOf(m Message) ([]TouchArea, error) {
 	if !decodeBody(m.Payload, &t) {
 		return fail("body is no map of areas")
 	}
-	if !touchFields(m.Payload) {
+	if !areaFields(m.Payload, "c", "r", "w", "h", "drag") {
 		return fail("no areas, or an area without a field")
 	}
 	if len(t.Areas) > TouchMax {
@@ -464,6 +465,68 @@ func TouchOf(m Message) ([]TouchArea, error) {
 		return nil, nil
 	}
 	return t.Areas, nil
+}
+
+// ZonesMax is as many zones as an a=zones may name (SPEC §9.13). A body
+// with more is EINVAL.
+const ZonesMax = 256
+
+// ZonesOf reads an a=zones command's zones (SPEC §9.13), as a host or a
+// relay does: nil, and no error, for a command with no body or an empty
+// list, which clears the screen's. A body that is no map of areas, a zone
+// without its id, c, r, w or h or with a field of another type, an id that
+// is no valid name (ValidName) or another zone's, C or R outside 0 to
+// 2^53−1, W or H outside 1 to 2^53−1, a zone that asks for no input, a
+// Wheel mask outside 1 to 15 or given twice, or more than ZonesMax zones,
+// is an *Error with Code EINVAL. Whether the session has negotiated
+// FeatureZones is the host's to check.
+func ZonesOf(m Message) ([]Zone, error) {
+	if Get(m.Control, "a") != "zones" {
+		return nil, &Error{Code: EINVAL, Detail: "not a zones command", Re: Get(m.Control, "a"), Surface: Get(m.Control, "s")}
+	}
+	if len(m.Payload) == 0 {
+		return nil, nil
+	}
+	fail := func(detail string) ([]Zone, error) {
+		return nil, &Error{Code: EINVAL, Detail: detail, Re: "zones"}
+	}
+	var z zonesBody
+	if !decodeBody(m.Payload, &z) {
+		return fail("body is no map of areas")
+	}
+	if !areaFields(m.Payload, "id", "c", "r", "w", "h") {
+		return fail("no areas, or an area without a field")
+	}
+	if len(z.Areas) > ZonesMax {
+		return fail("more than 256 areas")
+	}
+	ids := make(map[string]bool, len(z.Areas))
+	for _, a := range z.Areas {
+		switch {
+		case !ValidName(a.ID):
+			return fail("id " + a.ID)
+		case ids[a.ID]:
+			return fail("id " + a.ID + " twice")
+		case a.C < 0 || a.R < 0 || int64(a.C) > maxInt || int64(a.R) > maxInt:
+			return fail("c or r outside 0 to 2^53-1")
+		case a.W < 1 || a.H < 1 || int64(a.W) > maxInt || int64(a.H) > maxInt:
+			return fail("w or h outside 1 to 2^53-1")
+		case !a.Swipe && !a.Gesture && len(a.Wheel) == 0:
+			return fail("area " + a.ID + " asks for no input")
+		}
+		ids[a.ID] = true
+		var masks [16]bool
+		for _, k := range a.Wheel {
+			if k < 1 || k > 15 || masks[k] {
+				return fail("wheel mask " + strconv.Itoa(k))
+			}
+			masks[k] = true
+		}
+	}
+	if len(z.Areas) == 0 {
+		return nil, nil
+	}
+	return z.Areas, nil
 }
 
 // FieldOf reads an a=field command's change (SPEC §6.4), as a host or a
@@ -517,10 +580,9 @@ func pair(ints []int) *[2]int {
 	return &[2]int{ints[0], ints[1]}
 }
 
-// touchFields reports whether a touch body that decodes gives its areas,
-// and each area all five of its fields: the codec reads a field it is not
-// given as its zero value. A body's maps give each key once (wellFormed).
-func touchFields(body []byte) bool {
+// areaFields reports whether a body is a map whose areas are an array of
+// maps, each with every one of the keys given.
+func areaFields(body []byte, keys ...string) bool {
 	n, b, err := msgp.ReadMapHeaderBytes(body)
 	for ; n > 0 && err == nil; n-- {
 		var key string
@@ -544,15 +606,14 @@ func touchFields(body []byte) bool {
 				if key, b, err = msgp.ReadStringBytes(b); err != nil {
 					return false
 				}
-				switch key {
-				case "c", "r", "w", "h", "drag":
+				if slices.Contains(keys, key) {
 					have++
 				}
 				if b, err = msgp.Skip(b); err != nil {
 					return false
 				}
 			}
-			if have != 5 {
+			if have != len(keys) {
 				return false
 			}
 		}
@@ -971,6 +1032,31 @@ func MenuShow(seq []string, opts ...ReplyOption) string {
 // MenuHide hides the level shown (SPEC §10.7). The menu stays.
 func MenuHide(opts ...ReplyOption) string {
 	return command(Control{{"a", "menu"}, {"show", "0"}}, nil, NoReply, opts)
+}
+
+// Zones names the areas of the cells where the program takes a swipe, a
+// gesture or a modified wheel itself (SPEC §9.13), on a host whose
+// capabilities, in a 0.13 session, have FeatureZones; a host without it
+// gets no a=zones (EINVAL). A swipe also comes from a touchpad where they
+// have FeaturePadSwipe. Each zone's input reaches the program as events
+// with no surface and the zone's id as Target: swipestart, swipe and
+// swipeend; gesturestart, gesture and gestureend as SPEC §9.8 has them, the
+// screen's cells for the element's; and a wheel whose mods are one of the
+// zone's masks. The terminal keeps every other input: taps, selection, an
+// unmodified wheel.
+//
+// The list replaces the screen's, which keeps its own as the main and
+// alternate screens do their touch areas (Touch), and goes on a full reset.
+// So the program sends it again when what it drew moves, the terminal's
+// size changes or it switches screens, and Zones(nil), which clears it,
+// before it ends. A swipe or gesture in progress whose zone a new list drops,
+// or no longer lets take it, ends cut. It keeps to ZonesMax zones.
+func Zones(areas []Zone, opts ...ReplyOption) string {
+	var body []byte
+	if len(areas) > 0 {
+		body = encodeBody(&zonesBody{Areas: areas})
+	}
+	return command(Control{{"a", "zones"}}, body, NoReply, opts)
 }
 
 // Touch names the cells where a finger drags as the mouse does (SPEC §9.6),

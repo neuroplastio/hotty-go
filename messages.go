@@ -47,6 +47,15 @@ const (
 	EventGesture      = "gesture"      // the transform changed, at most once a frame
 	EventGestureEnd   = "gestureend"   // fewer than two fingers are left, the pinch ended, or the gesture was cut short
 
+	// A swipe (SPEC §9.13), in a zone that asks for one (Zones): one
+	// finger past the tap slop, or a touchpad's direct scrolling on a host
+	// with FeaturePadSwipe. Each carries the start cell (Event.C, Event.R),
+	// the pointer and the translation since the start; a swipeend cut
+	// short has Cut.
+	EventSwipeStart = "swipestart" // the swipe began; its Translation is {0, 0}
+	EventSwipe      = "swipe"      // the translation changed, at most once a frame
+	EventSwipeEnd   = "swipeend"   // the finger lifted or the touchpad's scrolling stopped, or the swipe was cut short
+
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
 	EventWheel = "wheel"
@@ -107,8 +116,11 @@ const (
 	ButtonForward
 )
 
-// Event is what the user did in a surface (SPEC §9).
+// Event is what the user did in a surface (SPEC §9), or in a zone of the
+// cells (SPEC §9.13).
 type Event struct {
+	// Surface is the surface's name; empty for the terminal's events and a
+	// zone's, whose Target is the zone's id (Zones).
 	Surface string
 	// Kind is one of the Event kinds, or one this package does not know.
 	Kind string
@@ -161,7 +173,9 @@ type Event struct {
 	HasFinger bool
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
-	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
+	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew. A
+	// zone's swipeend and gestureend have it too, for a sequence cancelled
+	// (SPEC §9.13): a program acts on no end that is cut.
 	Cut bool
 	// Link is a link's in a click or auxclick.
 	Link *Link
@@ -227,7 +241,8 @@ type Event struct {
 	// the primary button or an absent button.
 	Button int
 	// C and R are the pointer's column and row on contextmenu, auxclick, or
-	// a press where present, as Button is. Each is nil when absent.
+	// a press where present, as Button is, and a swipe's start cell, the
+	// screen's, on each of its events (SPEC §9.13). Each is nil when absent.
 	C, R *int
 	// At is the pointer's cell when both C and R are present.
 	At *Cell
@@ -523,6 +538,7 @@ func readDetail(e *Event) {
 			break
 		}
 		e.Translation, e.Origin, e.To = vec(d.Tr), vec(d.Origin), d.To
+		e.Cut = e.Kind == EventGestureEnd && d.Cut
 		if d.C != nil && d.R != nil {
 			e.Gesture = &Gesture{Col: *d.C, Row: *d.R, Scale: 1, Fingers: d.Fingers}
 			e.Gesture.X, e.Gesture.Y, e.Gesture.HasX, e.Gesture.HasY = stepsOf(d.X, d.Y)
@@ -541,6 +557,13 @@ func readDetail(e *Event) {
 				e.Wheel = &Wheel{DX: d.DX, DY: d.DY, Col: *d.C, Row: *d.R, Precise: d.Precise}
 				e.Wheel.X, e.Wheel.Y, e.Wheel.HasX, e.Wheel.HasY = stepsOf(d.X, d.Y)
 			}
+		}
+	case EventSwipeStart, EventSwipe, EventSwipeEnd:
+		var d swipeDetail
+		if decodeBody(b, &d) {
+			e.Pointer, e.Translation = d.Pointer, vec(d.Tr)
+			e.Cut = e.Kind == EventSwipeEnd && d.Cut
+			readPointerCell(e, d.C, d.R)
 		}
 	case EventCoastCancel:
 		var d coastCancelDetail
@@ -713,7 +736,12 @@ func EncodeEventFor(e Event, version string) string {
 	if e.Kind == EventCommand || e.Kind == EventCaps || e.Kind == EventPointer {
 		return EncodePlain(Control{{"a", "ev"}, {"e", e.Kind}}, body)
 	}
-	ctl := Control{{"a", "ev"}, {"s", e.Surface}, {"e", e.Kind}}
+	// A zone's event names no surface (SPEC §9.13).
+	ctl := Control{{"a", "ev"}}
+	if e.Surface != "" {
+		ctl = append(ctl, KV{"s", e.Surface})
+	}
+	ctl = append(ctl, KV{"e", e.Kind})
 	if e.Target != "" {
 		ctl = append(ctl, KV{"t", e.Target})
 	}
@@ -832,6 +860,7 @@ func detailOf(e Event, version string) []byte {
 			if version != "" && versionBefore(version, "0.12") {
 				gd.Rotation, gd.Angle = nil, &g.Rotation
 			}
+			gd.Cut = e.Kind == EventGestureEnd && e.Cut
 			d = &gd
 		}
 	case EventWheel:
@@ -840,6 +869,19 @@ func detailOf(e Event, version string) []byte {
 			return nil
 		}
 		d = &wheelDetail{DX: w.DX, DY: w.DY, C: &w.Col, R: &w.Row, X: stepOf(w.X, w.HasX), Y: stepOf(w.Y, w.HasY), Mods: e.Mods, Pointer: e.Pointer, Precise: w.Precise, Off: vecPair(e.Offset)}
+	case EventSwipeStart, EventSwipe, EventSwipeEnd:
+		c, r := e.C, e.R
+		if e.At != nil {
+			c, r = &e.At.Col, &e.At.Row
+		}
+		if c == nil || r == nil {
+			return nil
+		}
+		tr := vecPair(e.Translation)
+		if tr == nil {
+			tr = &floatPair{}
+		}
+		d = &swipeDetail{C: c, R: r, Pointer: e.Pointer, Tr: tr, Cut: e.Kind == EventSwipeEnd && e.Cut}
 	case EventCoastCancel:
 		d = &coastCancelDetail{Tr: vecPair(e.Translation)}
 	case EventWheelEnd:

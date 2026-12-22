@@ -98,6 +98,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func ValidName(s string) bool`](#ValidName)
 - [`func Versions() []string`](#Versions)
 - [`func WithdrawLate() string`](#WithdrawLate)
+- [`func Zones(areas []Zone, opts ...ReplyOption) string`](#Zones)
 - [`type Acks`](#Acks)
   - [`func (a *Acks) Owed() bool`](#Acks.Owed)
   - [`func (a *Acks) Read(e Event)`](#Acks.Read)
@@ -260,6 +261,11 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`type View`](#View)
 - [`type Wheel`](#Wheel)
 - [`type Window`](#Window)
+- [`type Zone`](#Zone)
+  - [`func ZonesOf(m Message) ([]Zone, error)`](#ZonesOf)
+  - [`func (z *Zone) DecodeMsg(dc *msgp.Reader) (err error)`](#Zone.DecodeMsg)
+  - [`func (z *Zone) EncodeMsg(en *msgp.Writer) (err error)`](#Zone.EncodeMsg)
+  - [`func (z *Zone) Msgsize() (s int)`](#Zone.Msgsize)
 
 ## <a id="pkg-constants"></a>Constants
 
@@ -319,7 +325,7 @@ const (
 
 The modifier keys held during a click, a press or a drag, as the bits of Event.Mods (SPEC §9).
 
-<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a><a id="FeatureMotion"></a><a id="FeatureCells"></a>
+<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a><a id="FeatureMotion"></a><a id="FeatureCells"></a><a id="FeatureZones"></a><a id="FeaturePadSwipe"></a>
 
 ```go
 const (
@@ -331,12 +337,14 @@ const (
 	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say, and in 0.13 data-pan-gain (SPEC §9.11)
 	FeatureMotion      = "motion"      // it moves the views of a stage itself, as a plan says; 0.13 (Motion, SPEC §5.6)
 	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
+	FeatureZones       = "zones"       // it takes swipes, gestures and modified wheels in areas of the cells (Zones, SPEC §9.13); optional in 0.13
+	FeaturePadSwipe    = "padswipe"    // with FeatureZones, a touchpad's direct scrolling, start to end, swipes too (SPEC §9.13)
 )
 ```
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a><a id="EventMotion"></a><a id="EventCamera"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventSwipeStart"></a><a id="EventSwipe"></a><a id="EventSwipeEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a><a id="EventMotion"></a><a id="EventCamera"></a>
 
 ```go
 const (
@@ -374,6 +382,15 @@ const (
 	EventGestureStart = "gesturestart" // a second finger touched and one passed the slop, or a touchpad's pinch began
 	EventGesture      = "gesture"      // the transform changed, at most once a frame
 	EventGestureEnd   = "gestureend"   // fewer than two fingers are left, the pinch ended, or the gesture was cut short
+
+	// A swipe (SPEC §9.13), in a zone that asks for one (Zones): one
+	// finger past the tap slop, or a touchpad's direct scrolling on a host
+	// with FeaturePadSwipe. Each carries the start cell (Event.C, Event.R),
+	// the pointer and the translation since the start; a swipeend cut
+	// short has Cut.
+	EventSwipeStart = "swipestart" // the swipe began; its Translation is {0, 0}
+	EventSwipe      = "swipe"      // the translation changed, at most once a frame
+	EventSwipeEnd   = "swipeend"   // the finger lifted or the touchpad's scrolling stopped, or the swipe was cut short
 
 	// EventWheel is a wheel or a touchpad's scroll over an element with
 	// data-on~=wheel, in CSS pixels, at most once a frame (SPEC §9.9).
@@ -534,6 +551,14 @@ const TouchMax = 256
 ```
 
 TouchMax is as many areas as an a=touch may name (SPEC §9.6). A body with more is EINVAL.
+
+<a id="ZonesMax"></a>
+
+```go
+const ZonesMax = 256
+```
+
+ZonesMax is as many zones as an a=zones may name (SPEC §9.13). A body with more is EINVAL.
 
 ## <a id="AckOf"></a>func AckOf
 
@@ -1060,6 +1085,16 @@ func WithdrawLate() string
 ```
 
 WithdrawLate withdraws a query that asked for a late answer (SPEC §4): a query that wants no answer (a=q:q=2), which takes the held one's place. It has no fence, and nothing answers it.
+
+## <a id="Zones"></a>func Zones
+
+```go
+func Zones(areas []Zone, opts ...ReplyOption) string
+```
+
+Zones names the areas of the cells where the program takes a swipe, a gesture or a modified wheel itself (SPEC §9.13), on a host whose capabilities, in a 0.13 session, have FeatureZones; a host without it gets no a=zones (EINVAL). A swipe also comes from a touchpad where they have FeaturePadSwipe. Each zone's input reaches the program as events with no surface and the zone's id as Target: swipestart, swipe and swipeend; gesturestart, gesture and gestureend as SPEC §9.8 has them, the screen's cells for the element's; and a wheel whose mods are one of the zone's masks. The terminal keeps every other input: taps, selection, an unmodified wheel.
+
+The list replaces the screen's, which keeps its own as the main and alternate screens do their touch areas (Touch), and goes on a full reset. So the program sends it again when what it drew moves, the terminal's size changes or it switches screens, and Zones(nil), which clears it, before it ends. A swipe or gesture in progress whose zone a new list drops, or no longer lets take it, ends cut. It keeps to ZonesMax zones.
 
 ## <a id="Acks"></a>type Acks
 
@@ -1686,6 +1721,8 @@ Error says what was refused and why: "hotty: delta card: ENOTARGET (go)".
 
 ```go
 type Event struct {
+	// Surface is the surface's name; empty for the terminal's events and a
+	// zone's, whose Target is the zone's id (Zones).
 	Surface string
 	// Kind is one of the Event kinds, or one this package does not know.
 	Kind string
@@ -1734,7 +1771,9 @@ type Event struct {
 	HasFinger bool
 	// Cut is true on a dragend that something other than the release or
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
-	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew.
+	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew. A
+	// zone's swipeend and gestureend have it too, for a sequence cancelled
+	// (SPEC §9.13): a program acts on no end that is cut.
 	Cut bool
 	// Link is a link's in a click or auxclick.
 	Link *Link
@@ -1800,7 +1839,8 @@ type Event struct {
 	// the primary button or an absent button.
 	Button int
 	// C and R are the pointer's column and row on contextmenu, auxclick, or
-	// a press where present, as Button is. Each is nil when absent.
+	// a press where present, as Button is, and a swipe's start cell, the
+	// screen's, on each of its events (SPEC §9.13). Each is nil when absent.
 	C, R *int
 	// At is the pointer's cell when both C and R are present.
 	At *Cell
@@ -1822,7 +1862,7 @@ type Event struct {
 }
 ```
 
-Event is what the user did in a surface (SPEC §9).
+Event is what the user did in a surface (SPEC §9), or in a zone of the cells (SPEC §9.13).
 
 ### <a id="EventOf"></a>func EventOf
 
@@ -3169,3 +3209,52 @@ type Window struct{ X, Y, W, H int }
 ```
 
 Window is the part of a surface a placement shows, in cells from the surface's top-left corner (SPEC §5.2). The zero Window shows all of it.
+
+## <a id="Zone"></a>type Zone
+
+```go
+type Zone struct {
+	ID      string `msg:"id"`
+	C       int    `msg:"c"`
+	R       int    `msg:"r"`
+	W       int    `msg:"w"`
+	H       int    `msg:"h"`
+	Swipe   bool   `msg:"swipe,omitempty"`
+	Gesture bool   `msg:"gesture,omitempty"`
+	Wheel   []int  `msg:"wheel,omitempty"`
+}
+```
+
+Zone is an area of the screen's cells that takes a swipe, a gesture or a modified wheel for the program (Zones, SPEC §9.13). ID names it in the events it gets (Event.Target), with a surface name's syntax (ValidName), each zone's its own. C and R are the first column and row it covers, counted from 0 at the screen's top left, and W and H the columns and rows it spans, at least 1 each. It asks for at least one input: Swipe, Gesture, or a wheel with one of the modifier masks in Wheel (ModShift, …, from 1 to 15, each once), an exact match of the mods held: [ModSuper](#ModSuper) takes a wheel with Super alone.
+
+### <a id="ZonesOf"></a>func ZonesOf
+
+```go
+func ZonesOf(m Message) ([]Zone, error)
+```
+
+ZonesOf reads an a=zones command's zones (SPEC §9.13), as a host or a relay does: nil, and no error, for a command with no body or an empty list, which clears the screen's. A body that is no map of areas, a zone without its id, c, r, w or h or with a field of another type, an id that is no valid name (ValidName) or another zone's, C or R outside 0 to 2^53−1, W or H outside 1 to 2^53−1, a zone that asks for no input, a Wheel mask outside 1 to 15 or given twice, or more than ZonesMax zones, is an \*Error with Code EINVAL. Whether the session has negotiated FeatureZones is the host's to check.
+
+### <a id="Zone.DecodeMsg"></a>func (*Zone) DecodeMsg
+
+```go
+func (z *Zone) DecodeMsg(dc *msgp.Reader) (err error)
+```
+
+DecodeMsg implements msgp.Decodable
+
+### <a id="Zone.EncodeMsg"></a>func (*Zone) EncodeMsg
+
+```go
+func (z *Zone) EncodeMsg(en *msgp.Writer) (err error)
+```
+
+EncodeMsg implements msgp.Encodable
+
+### <a id="Zone.Msgsize"></a>func (*Zone) Msgsize
+
+```go
+func (z *Zone) Msgsize() (s int)
+```
+
+Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
