@@ -1027,7 +1027,7 @@ ZoneTouchUp lifts the finger: a swipe it made ends, and a gesture ends with fewe
 func (h *Host) ZoneWheel(w hotty.Wheel, keys ...string) error
 ```
 
-ZoneWheel turns the wheel over the screen's cell w.Col, w.Row with the modifier keys held (SPEC §9.13): the last zone there whose Wheel has exactly those modifiers takes it, as a wheel event with no surface. ErrNoReport where none does: the wheel goes on to the terminal, as an unmodified wheel always does.
+ZoneWheel turns the wheel over the screen's cell w.Col, w.Row with the modifier keys held (SPEC §9.13): the last zone there whose Wheel has exactly those modifiers takes it, as a wheel event with no surface. ErrNoReport where none does: the wheel goes on to the terminal, as an unmodified wheel always does. Each call is a single event, hit-tested on its own: this host groups no wheels into a stream (see above).
 
 ### <a id="Host.Zones"></a>func (*Host) Zones
 

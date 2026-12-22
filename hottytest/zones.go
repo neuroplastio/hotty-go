@@ -10,11 +10,21 @@ import (
 
 // --- input over cells (SPEC §9.13) -------------------------------------------
 //
-// This host has no layout, so it puts no surface over the cells: its zones
-// take input on cells outside every surface, and the precedence of a surface
-// that asks for the pointer is a real host's to test. It models no terminal
-// focus and no momentum: ZoneCancel stands for a focus loss or a platform's
-// cancel, and ZonePad's PhaseMomentum for a stream's momentum.
+// The input here is synthetic, a call for each thing the user does, and
+// stands in for what a real host does over time:
+//   - This host has no layout, so it puts no surface or stage over the
+//     cells: its zones take input on cells outside every surface, and the
+//     precedence of a surface that asks for the pointer, or a stage that
+//     appears under a captured wheel, is a real host's to test.
+//   - It keeps no clock. ZoneWheel is one wheel event, hit-tested on its
+//     own: it does not group unphased wheels into a stream ended by 150 ms of
+//     quiet (SPEC §9.11), so a stream's capture and its silent rest after the
+//     area stops taking it are a real host's to test. ZonePad is a phased
+//     stream: its end and cancel are the platform's, and PhaseMomentum stands
+//     for the momentum after it, drained after a stream a zone took or a
+//     wheel one did.
+//   - It models no terminal focus: ZoneCancel stands for a focus loss or a
+//     platform's cancel.
 
 // ErrNoZones is a zone input refused because nothing is down or under way to
 // take it.
@@ -440,7 +450,8 @@ func (h *Host) ZoneTouchUp(finger int) error {
 // modifier keys held (SPEC §9.13): the last zone there whose Wheel has
 // exactly those modifiers takes it, as a wheel event with no surface.
 // ErrNoReport where none does: the wheel goes on to the terminal, as an
-// unmodified wheel always does.
+// unmodified wheel always does. Each call is a single event, hit-tested on
+// its own: this host groups no wheels into a stream (see above).
 func (h *Host) ZoneWheel(w hotty.Wheel, keys ...string) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
