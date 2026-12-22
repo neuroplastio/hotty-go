@@ -84,6 +84,11 @@ type vectorStep struct {
 	By             []float64         `json:"by"`
 	Precise        bool              `json:"precise"`
 	Touch          string            `json:"touch"`
+	Finger         *int              `json:"finger"`
+	Phase          string            `json:"phase"`
+	Pinch          string            `json:"pinch"`
+	Scale          *float64          `json:"scale"`
+	Angle          *float64          `json:"angle"`
 	Write          *string           `json:"write"`
 	Key            *string           `json:"key"`
 	Keys           []string          `json:"keys"`
@@ -433,7 +438,13 @@ func (r *requirements) UnmarshalJSON(b []byte) error {
 // test host's send, inspect and key steps (SDK.md §4.4).
 var implements = map[string]bool{
 	"hover": true, "count": true, "motion": true, "cells": true, "menu": true, "speaks-0.11": true, "menu-key": true,
+	"zones": true, "padswipe": true,
 }
+
+// zoneInputs are the requirements a vector of zones may have besides, which
+// this host exercises over the cells alone (zoneStep): its pointer, touch
+// and pinch steps name no surface.
+var zoneInputs = map[string]bool{"mouse": true, "touch": true, "pinch": true}
 
 func TestConformanceVectors(t *testing.T) {
 	data, err := os.ReadFile("../testdata/conformance/vectors.json")
@@ -455,12 +466,17 @@ func TestConformanceVectors(t *testing.T) {
 	}
 	for index, vec := range v.Vectors {
 		t.Run(vec.Name, func(t *testing.T) {
+			zoneVec := slices.Contains(vec.Requires, "zones")
 			for _, r := range vec.Requires {
-				if !implements[r] {
+				if !implements[r] && !(zoneVec && zoneInputs[r]) {
 					t.Skip("requires " + r)
 				}
 			}
-			h := New(t, Lenient())
+			opts := []Option{Lenient()}
+			if zoneVec {
+				opts = append(opts, Caps(hotty.Caps{Features: append(DefaultCaps().Features, hotty.FeatureZones, hotty.FeaturePadSwipe)}))
+			}
+			h := New(t, opts...)
 			steps := make([]vectorStep, len(vec.Steps))
 			pointer := vectorPointer{fixture: index + 1}
 			for i, raw := range vec.Steps {
@@ -472,7 +488,19 @@ func TestConformanceVectors(t *testing.T) {
 				_, steps[i].HasEvs = fields["events"]
 			}
 			layoutFit := fits(steps)
+			zones := zonePointer{fingers: map[int]int{}}
+			if zoneVec {
+				for _, st := range steps {
+					if (st.Pointer != "" || st.Touch != "" || st.Pinch != "") && st.PointerSurface != "" {
+						t.Skip("a zone vector with a surface needs layout")
+					}
+				}
+			}
 			for i, st := range steps {
+				if zoneVec && (st.Pointer != "" || st.Touch != "" || st.Pinch != "") {
+					zones.step(t, i, h, st)
+					continue
+				}
 				if st.Inspect != nil {
 					checkInspect(t, i, h, st)
 					continue

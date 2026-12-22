@@ -301,6 +301,9 @@ type Host struct {
 	// The program's touch areas (a=touch, SPEC §9.6) on the main and the
 	// alternate screen.
 	touch [2][]hotty.TouchArea
+	// The program's zones (a=zones, SPEC §9.13) and the input over cells
+	// they take.
+	zs zoneState
 
 	commands []hotty.Message
 	replies  []hotty.Message
@@ -504,6 +507,7 @@ func (h *Host) altScreen(on bool) {
 		// alternate screen drops its menu (SPEC §10.7) and its touch
 		// areas (SPEC §9.6).
 		h.shown = false
+		h.zoneScreen(h.alt)
 		if h.alt {
 			h.menus[1] = nil
 			h.touch[1] = nil
@@ -542,10 +546,19 @@ func (h *Host) reset() {
 	h.held = nil
 	h.menus, h.shown = [2]*hotty.MenuTree{}, false
 	h.touch = [2][]hotty.TouchArea{}
+	h.zoneReset()
 	h.scr, h.alt, h.hidden = screen{cols: h.cols, rows: h.rows}, false, false
 }
 
 func (h *Host) csi(params string, final byte) {
+	if (final == 'h' || final == 'l') && strings.HasPrefix(params, "?") {
+		// The mouse's modes, which the zones depend on (SPEC §9.13).
+		for p := range strings.SplitSeq(params[1:], ";") {
+			if mode, err := strconv.Atoi(p); err == nil {
+				h.zoneMouse(mode, final == 'h')
+			}
+		}
+	}
 	switch {
 	case final == 'c' && (params == "" || params == "0"):
 		h.in.write("\x1b[?62;22c")
@@ -693,6 +706,7 @@ func (h *Host) command(m hotty.Message) {
 			}
 		}
 		h.send(hotty.ReplyQuery(m.Control, h.caps))
+		h.zoneSession()
 	default:
 		h.send(hotty.ReplyOK(n, s, a, extra, nil))
 	}
@@ -816,6 +830,12 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 		}
 		h.touch[h.screen()] = areas
 		return "", "", nil
+	}
+	if a == "zones" {
+		// The areas of the cells that take swipes, gestures and modified
+		// wheels, kept for the screen it is sent on (SPEC §9.13).
+		code, detail := h.zonesCommand(m)
+		return code, detail, nil
 	}
 	switch a {
 	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit", "ready":
@@ -2375,6 +2395,7 @@ func (h *Host) Change(f func(c *hotty.Caps)) {
 	if h.queried && !h.text {
 		h.tellCaps()
 	}
+	h.zoneSession()
 	if cellChanged {
 		for _, name := range slices.Sorted(maps.Keys(h.surfaces)) {
 			h.refitSurface(h.surfaces[name])
@@ -2387,8 +2408,11 @@ func (h *Host) Change(f func(c *hotty.Caps)) {
 func (h *Host) tellCaps() {
 	was, now := h.heard, h.caps
 	if h.version != hotty.Version {
-		now.Features = slices.DeleteFunc(slices.Clone(now.Features), func(f string) bool { return f == hotty.FeatureMotion || f == hotty.FeatureCells })
-		was.Features = slices.DeleteFunc(slices.Clone(was.Features), func(f string) bool { return f == hotty.FeatureMotion || f == hotty.FeatureCells })
+		later := func(f string) bool {
+			return f == hotty.FeatureMotion || f == hotty.FeatureCells || f == hotty.FeatureZones || f == hotty.FeaturePadSwipe
+		}
+		now.Features = slices.DeleteFunc(slices.Clone(now.Features), later)
+		was.Features = slices.DeleteFunc(slices.Clone(was.Features), later)
 	}
 	var buf bytes.Buffer
 	w := msgp.NewWriter(&buf)

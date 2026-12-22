@@ -42,6 +42,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
 
 ## <a id="pkg-index"></a>Index
 
+- [Constants](#pkg-constants)
 - [Variables](#pkg-variables)
 - [`func Body(js string) []byte`](#Body)
 - [`func DefaultCaps() hotty.Caps`](#DefaultCaps)
@@ -131,6 +132,14 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Wheel(surface, id string, w hotty.Wheel, keys ...string) error`](#Host.Wheel)
   - [`func (h *Host) WheelCells()`](#Host.WheelCells)
   - [`func (h *Host) Write(p []byte) (int, error)`](#Host.Write)
+  - [`func (h *Host) ZoneCancel()`](#Host.ZoneCancel)
+  - [`func (h *Host) ZonePad(phase string, w hotty.Wheel, keys ...string) error`](#Host.ZonePad)
+  - [`func (h *Host) ZonePinch(phase string, g hotty.Gesture, keys ...string) error`](#Host.ZonePinch)
+  - [`func (h *Host) ZoneTouchDown(c, r int, keys ...string) int`](#Host.ZoneTouchDown)
+  - [`func (h *Host) ZoneTouchMove(finger, c, r int) error`](#Host.ZoneTouchMove)
+  - [`func (h *Host) ZoneTouchUp(finger int) error`](#Host.ZoneTouchUp)
+  - [`func (h *Host) ZoneWheel(w hotty.Wheel, keys ...string) error`](#Host.ZoneWheel)
+  - [`func (h *Host) Zones() []hotty.Zone`](#Host.Zones)
 - [`type Option`](#Option)
   - [`func AutoRows(f func(s *Surface, cols int) int) Option`](#AutoRows)
   - [`func Caps(c hotty.Caps) Option`](#Caps)
@@ -161,6 +170,22 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (s *Surface) TextOf(id string) string`](#Surface.TextOf)
   - [`func (s *Surface) Value(id string) (string, bool)`](#Surface.Value)
   - [`func (s *Surface) Var(id, name string) (string, bool)`](#Surface.Var)
+
+## <a id="pkg-constants"></a>Constants
+
+<a id="PhaseBegin"></a><a id="PhaseUpdate"></a><a id="PhaseEnd"></a><a id="PhaseCancel"></a><a id="PhaseMomentum"></a>
+
+```go
+const (
+	PhaseBegin    = "begin"
+	PhaseUpdate   = "update"
+	PhaseEnd      = "end"
+	PhaseCancel   = "cancel"
+	PhaseMomentum = "momentum"
+)
+```
+
+The phases of a touchpad's direct scrolling and pinch, as a platform reports them (ZonePad, ZonePinch).
 
 ## <a id="pkg-variables"></a>Variables
 
@@ -195,6 +220,14 @@ var (
 ```
 
 Errors of the user's actions on a stage.
+
+<a id="ErrNoZones"></a>
+
+```go
+var ErrNoZones = errors.New("hottytest: no such input in progress")
+```
+
+ErrNoZones is a zone input refused because nothing is down or under way to take it.
 
 ## <a id="Body"></a>func Body
 
@@ -939,6 +972,70 @@ func (h *Host) Write(p []byte) (int, error)
 ```
 
 Write is the program's output. It is parsed as it comes: hotty commands are carried out and answered, the terminal's queries answered, and the rest kept as cells (Screen). It never fails.
+
+### <a id="Host.ZoneCancel"></a>func (*Host) ZoneCancel
+
+```go
+func (h *Host) ZoneCancel()
+```
+
+ZoneCancel is the platform cancelling the input in progress, or the terminal losing focus: the sequence a zone owns ends cut (SPEC §9.13).
+
+### <a id="Host.ZonePad"></a>func (*Host) ZonePad
+
+```go
+func (h *Host) ZonePad(phase string, w hotty.Wheel, keys ...string) error
+```
+
+ZonePad is a touchpad's direct scrolling over the screen's cell w.Col, w.Row by w.DX and w.DY, in the phase given (SPEC §9.13). On a host with FeaturePadSwipe, an unmodified stream that begins in a zone with swipe is its swipe, the content's motion its translation, from PhaseBegin to PhaseEnd, or cut at PhaseCancel; PhaseMomentum after a stream a zone took, or a wheel one did, is drained. Any other phase is the wheel's (ZoneWheel), as a host without the feature takes every one: ErrNoReport where it goes on to the terminal.
+
+### <a id="Host.ZonePinch"></a>func (*Host) ZonePinch
+
+```go
+func (h *Host) ZonePinch(phase string, g hotty.Gesture, keys ...string) error
+```
+
+ZonePinch is a touchpad's pinch with the pointer over the screen's cell g.Col, g.Row, in the phase given (SPEC §9.13): from PhaseBegin, where the last zone there with gesture takes it, with the modifier keys held, to PhaseEnd, or cut at PhaseCancel. PhaseUpdate gives the transform since the begin, g.Scale and g.Rotation; the cell stays the pointer's. ErrNoReport where no zone takes it.
+
+### <a id="Host.ZoneTouchDown"></a>func (*Host) ZoneTouchDown
+
+```go
+func (h *Host) ZoneTouchDown(c, r int, keys ...string) int
+```
+
+ZoneTouchDown touches the screen's cell c, r with a finger, the modifier keys held, and returns the finger: the lowest number no finger down holds. It is the first input of a swipe or a gesture a zone may take (SPEC §9.13): a second finger while the first is still within the tap slop, both in one zone with gesture, makes a gesture once one moves. Nothing else comes of a touch here: the terminal's scrolling, taps and the program's mouse are not modelled.
+
+### <a id="Host.ZoneTouchMove"></a>func (*Host) ZoneTouchMove
+
+```go
+func (h *Host) ZoneTouchMove(finger, c, r int) error
+```
+
+ZoneTouchMove moves the finger to the screen's cell c, r. Past the tap slop, which any cell is, a single unmodified finger that began in a zone with swipe swipes it, and two fingers that began in one zone with gesture pinch it (SPEC §9.13); then each move reports the change.
+
+### <a id="Host.ZoneTouchUp"></a>func (*Host) ZoneTouchUp
+
+```go
+func (h *Host) ZoneTouchUp(finger int) error
+```
+
+ZoneTouchUp lifts the finger: a swipe it made ends, and a gesture ends with fewer than two fingers left (SPEC §9.13). A finger whose input was cut reaches nothing.
+
+### <a id="Host.ZoneWheel"></a>func (*Host) ZoneWheel
+
+```go
+func (h *Host) ZoneWheel(w hotty.Wheel, keys ...string) error
+```
+
+ZoneWheel turns the wheel over the screen's cell w.Col, w.Row with the modifier keys held (SPEC §9.13): the last zone there whose Wheel has exactly those modifiers takes it, as a wheel event with no surface. ErrNoReport where none does: the wheel goes on to the terminal, as an unmodified wheel always does.
+
+### <a id="Host.Zones"></a>func (*Host) Zones
+
+```go
+func (h *Host) Zones() []hotty.Zone
+```
+
+Zones are the zones the program keeps on the screen it is on (a=zones, SPEC §9.13), as it listed them: nil when it has none.
 
 ## <a id="Option"></a>type Option
 

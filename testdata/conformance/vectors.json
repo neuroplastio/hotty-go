@@ -45846,7 +45846,7 @@
      "touch": "down",
      "finger": 0,
      "at": [
-      4,
+      3,
       4
      ],
      "events": [
@@ -45865,7 +45865,7 @@
      "touch": "down",
      "finger": 1,
      "at": [
-      10,
+      11,
       4
      ],
      "events": [],
@@ -45895,7 +45895,7 @@
        "s": null,
        "t": "work",
        "detail": {
-        "c": 6,
+        "c": 5,
         "r": 4,
         "fingers": 2,
         "scale": 0.5,
@@ -45918,13 +45918,13 @@
        "s": null,
        "t": "work",
        "detail": {
-        "c": 6,
+        "c": 5,
         "r": 4,
         "fingers": 2,
         "scale": 0.5,
         "rotation": 0.0,
         "translation": [
-         -1.5,
+         -2.0,
          0.0
         ],
         "origin": [
@@ -45940,7 +45940,7 @@
      "touch": "up",
      "finger": 0,
      "at": [
-      4,
+      3,
       4
      ],
      "events": [],

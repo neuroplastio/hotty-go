@@ -2,6 +2,7 @@ package hottytest
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -348,4 +349,93 @@ func (p *vectorPointer) location(t *testing.T, h *Host) pointerLocation {
 		t.Fatalf("fixture %d: missing pointer target %q", p.fixture, p.target)
 	}
 	return at
+}
+
+// zonePointer runs a zone vector's pointer, touch and pinch steps over the
+// screen's cells (SPEC §9.13, conformance/README.md): the pointer's cell,
+// and each finger label's finger.
+type zonePointer struct {
+	cell    hotty.Cell
+	fingers map[int]int
+}
+
+func (z *zonePointer) step(t *testing.T, i int, h *Host, st vectorStep) {
+	t.Helper()
+	at := func() (hotty.Cell, bool) {
+		var raw []int
+		if st.PointerAt == nil {
+			return hotty.Cell{}, false
+		}
+		if err := json.Unmarshal(st.PointerAt, &raw); err != nil || len(raw) != 2 {
+			t.Fatalf("step %d: a zone step at %s", i, st.PointerAt)
+		}
+		return hotty.Cell{Col: raw[0], Row: raw[1]}, true
+	}
+	label := 0
+	if st.Finger != nil {
+		label = *st.Finger
+	}
+	cell := h.caps.CellCSS
+	name := fmt.Sprintf("step %d (%s%s%s)", i, st.Pointer, st.Touch, st.Pinch)
+	want := st.Events
+	switch {
+	case st.Pointer == "move":
+		z.cell, _ = at()
+	case st.Pointer == "wheel":
+		if len(st.By) != 2 {
+			t.Fatalf("step %d: a wheel by %v", i, st.By)
+		}
+		w := hotty.Wheel{DX: st.By[0] * cell.W, DY: st.By[1] * cell.H, Col: z.cell.Col, Row: z.cell.Row, Precise: st.Precise}
+		var err error
+		if st.Phase != "" {
+			err = h.ZonePad(st.Phase, w, st.Keys...)
+		} else {
+			err = h.ZoneWheel(w, st.Keys...)
+		}
+		if terminal := errors.Is(err, ErrNoReport); st.Term != nil && terminal != *st.Term {
+			t.Errorf("%s: reached the terminal %v, want %v", name, terminal, *st.Term)
+		}
+		want = slices.Clone(want)
+		for j := range want {
+			if want[j].E == hotty.EventWheel {
+				want[j].Detail = inPixels(t, want[j].Detail, cell)
+			}
+		}
+	case st.Touch == "down":
+		c, ok := at()
+		if !ok {
+			t.Fatalf("step %d: a touch down nowhere", i)
+		}
+		z.fingers[label] = h.ZoneTouchDown(c.Col, c.Row, st.Keys...)
+	case st.Touch == "move":
+		c, _ := at()
+		if err := h.ZoneTouchMove(z.fingers[label], c.Col, c.Row); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	case st.Touch == "up":
+		f := z.fingers[label]
+		if c, ok := at(); ok {
+			if err := h.ZoneTouchMove(f, c.Col, c.Row); err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+		}
+		if err := h.ZoneTouchUp(f); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		delete(z.fingers, label)
+	case st.Pinch != "":
+		g := hotty.Gesture{Col: z.cell.Col, Row: z.cell.Row, Scale: 1}
+		if st.Scale != nil {
+			g.Scale = *st.Scale
+		}
+		if st.Angle != nil {
+			g.Rotation = *st.Angle
+		}
+		_ = h.ZonePinch(st.Pinch, g, st.Keys...)
+	default:
+		t.Fatalf("step %d: a zone step %+v", i, st)
+	}
+	if st.HasEvs {
+		checkEvents(t, name, h.sentEvents(), want)
+	}
 }
