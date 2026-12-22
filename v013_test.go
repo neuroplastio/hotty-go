@@ -73,7 +73,11 @@ func TestMotionPlan(t *testing.T) {
 		t.Error("MotionBody is not Motion")
 	}
 	small := decodeOne(t, Motion("s", 1, 1, MotionPlan{Rev: 1, Views: []MotionView{{ID: "a", R: &Rect{0, 0, 8, 4}}}}))
-	if want := body(`{"rev":1,"views":[{"id":"a","r":[0,0,8,4]}]}`); string(small.Payload) != string(want) {
+	// Compared as values: body writes a JSON object's keys in map order.
+	want := body(`{"rev":1,"views":[{"id":"a","r":[0,0,8,4]}]}`)
+	gv, _, gerr := msgp.ReadIntfBytes(small.Payload)
+	wv, _, werr := msgp.ReadIntfBytes(want)
+	if gerr != nil || werr != nil || !reflect.DeepEqual(gv, wv) {
 		t.Errorf("a small plan: %x, want %x", small.Payload, want)
 	}
 }
