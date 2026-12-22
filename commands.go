@@ -1,6 +1,7 @@
 package hotty
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -478,7 +479,8 @@ const ZonesMax = 256
 // is no valid name (ValidName) or another zone's, C or R outside 0 to
 // 2^53−1, W or H outside 1 to 2^53−1, a zone that asks for no input, a
 // Wheel mask outside 1 to 15 or given twice, or more than ZonesMax zones,
-// is an *Error with Code EINVAL. Whether the session has negotiated
+// is an *Error with Code EINVAL. Where int has 32 bits, cells past the
+// largest int are clamped to it (Zone). Whether the session has negotiated
 // FeatureZones is the host's to check.
 func ZonesOf(m Message) ([]Zone, error) {
 	if Get(m.Control, "a") != "zones" {
@@ -490,7 +492,7 @@ func ZonesOf(m Message) ([]Zone, error) {
 	fail := func(detail string) ([]Zone, error) {
 		return nil, &Error{Code: EINVAL, Detail: detail, Re: "zones"}
 	}
-	var z zonesBody
+	var z zonesIn
 	if !decodeBody(m.Payload, &z) {
 		return fail("body is no map of areas")
 	}
@@ -500,6 +502,10 @@ func ZonesOf(m Message) ([]Zone, error) {
 	if len(z.Areas) > ZonesMax {
 		return fail("more than 256 areas")
 	}
+	if len(z.Areas) == 0 {
+		return nil, nil
+	}
+	zones := make([]Zone, 0, len(z.Areas))
 	ids := make(map[string]bool, len(z.Areas))
 	for _, a := range z.Areas {
 		switch {
@@ -507,9 +513,9 @@ func ZonesOf(m Message) ([]Zone, error) {
 			return fail("id " + a.ID)
 		case ids[a.ID]:
 			return fail("id " + a.ID + " twice")
-		case a.C < 0 || a.R < 0 || int64(a.C) > maxInt || int64(a.R) > maxInt:
+		case a.C < 0 || a.R < 0 || a.C > maxInt || a.R > maxInt:
 			return fail("c or r outside 0 to 2^53-1")
-		case a.W < 1 || a.H < 1 || int64(a.W) > maxInt || int64(a.H) > maxInt:
+		case a.W < 1 || a.H < 1 || a.W > maxInt || a.H > maxInt:
 			return fail("w or h outside 1 to 2^53-1")
 		case !a.Swipe && !a.Gesture && len(a.Wheel) == 0:
 			return fail("area " + a.ID + " asks for no input")
@@ -522,12 +528,14 @@ func ZonesOf(m Message) ([]Zone, error) {
 			}
 			masks[k] = true
 		}
+		zones = append(zones, Zone{ID: a.ID, C: nativeInt(a.C), R: nativeInt(a.R), W: nativeInt(a.W), H: nativeInt(a.H),
+			Swipe: a.Swipe, Gesture: a.Gesture, Wheel: a.Wheel})
 	}
-	if len(z.Areas) == 0 {
-		return nil, nil
-	}
-	return z.Areas, nil
+	return zones, nil
 }
+
+// nativeInt is v as an int, clamped to the largest where int has 32 bits.
+func nativeInt(v int64) int { return int(min(v, math.MaxInt)) }
 
 // FieldOf reads an a=field command's change (SPEC §6.4), as a host or a
 // relay does, checking what it can without the control: it is an *Error

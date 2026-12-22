@@ -102,7 +102,9 @@ type TouchArea struct {
 // events it gets (Event.Target), with a surface name's syntax (ValidName),
 // each zone's its own. C and R are the first column and row it covers,
 // counted from 0 at the screen's top left, and W and H the columns and rows
-// it spans, at least 1 each. It asks for at least one input: Swipe, Gesture,
+// it spans, at least 1 each. A body may give them up to 2^53−1; where int
+// has 32 bits, ZonesOf clamps them to the largest int, which clips the
+// zone to the same cells of any screen. It asks for at least one input: Swipe, Gesture,
 // or a wheel with one of the modifier masks in Wheel (ModShift, …, from 1
 // to 15, each once), an exact match of the mods held: [ModSuper] takes a
 // wheel with Super alone.
@@ -117,10 +119,26 @@ type Zone struct {
 	Wheel   []int  `msg:"wheel,omitempty"`
 }
 
-// zonesBody is the body of an a=zones (SPEC §9.13). Zones writes it;
-// ZonesOf reads it, checking each zone has its id and cells.
+// zonesBody is the body of an a=zones (SPEC §9.13), as Zones writes it.
 type zonesBody struct {
 	Areas []Zone `msg:"areas"`
+}
+
+// zonesIn is an a=zones body as ZonesOf reads it: its cells as int64,
+// which holds every integer a body may (SPEC §3.3) where int has 32 bits.
+type zonesIn struct {
+	Areas []zoneIn `msg:"areas"`
+}
+
+type zoneIn struct {
+	ID      string `msg:"id"`
+	C       int64  `msg:"c"`
+	R       int64  `msg:"r"`
+	W       int64  `msg:"w"`
+	H       int64  `msg:"h"`
+	Swipe   bool   `msg:"swipe,omitempty"`
+	Gesture bool   `msg:"gesture,omitempty"`
+	Wheel   []int  `msg:"wheel,omitempty"`
 }
 
 // fieldBody is the body of an a=field (SPEC §6.4), as FieldChange says

@@ -3225,7 +3225,7 @@ type Zone struct {
 }
 ```
 
-Zone is an area of the screen's cells that takes a swipe, a gesture or a modified wheel for the program (Zones, SPEC §9.13). ID names it in the events it gets (Event.Target), with a surface name's syntax (ValidName), each zone's its own. C and R are the first column and row it covers, counted from 0 at the screen's top left, and W and H the columns and rows it spans, at least 1 each. It asks for at least one input: Swipe, Gesture, or a wheel with one of the modifier masks in Wheel (ModShift, …, from 1 to 15, each once), an exact match of the mods held: [ModSuper](#ModSuper) takes a wheel with Super alone.
+Zone is an area of the screen's cells that takes a swipe, a gesture or a modified wheel for the program (Zones, SPEC §9.13). ID names it in the events it gets (Event.Target), with a surface name's syntax (ValidName), each zone's its own. C and R are the first column and row it covers, counted from 0 at the screen's top left, and W and H the columns and rows it spans, at least 1 each. A body may give them up to 2^53−1; where int has 32 bits, ZonesOf clamps them to the largest int, which clips the zone to the same cells of any screen. It asks for at least one input: Swipe, Gesture, or a wheel with one of the modifier masks in Wheel (ModShift, …, from 1 to 15, each once), an exact match of the mods held: [ModSuper](#ModSuper) takes a wheel with Super alone.
 
 ### <a id="ZonesOf"></a>func ZonesOf
 
@@ -3233,7 +3233,7 @@ Zone is an area of the screen's cells that takes a swipe, a gesture or a modifie
 func ZonesOf(m Message) ([]Zone, error)
 ```
 
-ZonesOf reads an a=zones command's zones (SPEC §9.13), as a host or a relay does: nil, and no error, for a command with no body or an empty list, which clears the screen's. A body that is no map of areas, a zone without its id, c, r, w or h or with a field of another type, an id that is no valid name (ValidName) or another zone's, C or R outside 0 to 2^53−1, W or H outside 1 to 2^53−1, a zone that asks for no input, a Wheel mask outside 1 to 15 or given twice, or more than ZonesMax zones, is an \*Error with Code EINVAL. Whether the session has negotiated FeatureZones is the host's to check.
+ZonesOf reads an a=zones command's zones (SPEC §9.13), as a host or a relay does: nil, and no error, for a command with no body or an empty list, which clears the screen's. A body that is no map of areas, a zone without its id, c, r, w or h or with a field of another type, an id that is no valid name (ValidName) or another zone's, C or R outside 0 to 2^53−1, W or H outside 1 to 2^53−1, a zone that asks for no input, a Wheel mask outside 1 to 15 or given twice, or more than ZonesMax zones, is an \*Error with Code EINVAL. Where int has 32 bits, cells past the largest int are clamped to it (Zone). Whether the session has negotiated FeatureZones is the host's to check.
 
 ### <a id="Zone.DecodeMsg"></a>func (*Zone) DecodeMsg
 

@@ -9612,6 +9612,233 @@ func (z *wheelEndDetail) Msgsize() (s int) {
 }
 
 // DecodeMsg implements msgp.Decodable
+func (z *zoneIn) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "id":
+			z.ID, err = dc.ReadString()
+			if err != nil {
+				err = msgp.WrapError(err, "ID")
+				return
+			}
+		case "c":
+			z.C, err = dc.ReadInt64()
+			if err != nil {
+				err = msgp.WrapError(err, "C")
+				return
+			}
+		case "r":
+			z.R, err = dc.ReadInt64()
+			if err != nil {
+				err = msgp.WrapError(err, "R")
+				return
+			}
+		case "w":
+			z.W, err = dc.ReadInt64()
+			if err != nil {
+				err = msgp.WrapError(err, "W")
+				return
+			}
+		case "h":
+			z.H, err = dc.ReadInt64()
+			if err != nil {
+				err = msgp.WrapError(err, "H")
+				return
+			}
+		case "swipe":
+			z.Swipe, err = dc.ReadBool()
+			if err != nil {
+				err = msgp.WrapError(err, "Swipe")
+				return
+			}
+		case "gesture":
+			z.Gesture, err = dc.ReadBool()
+			if err != nil {
+				err = msgp.WrapError(err, "Gesture")
+				return
+			}
+		case "wheel":
+			var zb0002 uint32
+			zb0002, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Wheel")
+				return
+			}
+			if zb0002 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Wheel) >= int(zb0002) {
+				z.Wheel = (z.Wheel)[:zb0002]
+			} else {
+				z.Wheel = make([]int, zb0002)
+			}
+			for za0001 := range z.Wheel {
+				z.Wheel[za0001], err = dc.ReadInt()
+				if err != nil {
+					err = msgp.WrapError(err, "Wheel", za0001)
+					return
+				}
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z *zoneIn) EncodeMsg(en *msgp.Writer) (err error) {
+	// check for omitted fields
+	zb0001Len := uint32(8)
+	var zb0001Mask uint8 /* 8 bits */
+	_ = zb0001Mask
+	if z.Swipe == false {
+		zb0001Len--
+		zb0001Mask |= 0x20
+	}
+	if z.Gesture == false {
+		zb0001Len--
+		zb0001Mask |= 0x40
+	}
+	if z.Wheel == nil {
+		zb0001Len--
+		zb0001Mask |= 0x80
+	}
+	// variable map header, size zb0001Len
+	err = en.Append(0x80 | uint8(zb0001Len))
+	if err != nil {
+		return
+	}
+
+	// skip if no fields are to be emitted
+	if zb0001Len != 0 {
+		// write "id"
+		err = en.Append(0xa2, 0x69, 0x64)
+		if err != nil {
+			return
+		}
+		err = en.WriteString(z.ID)
+		if err != nil {
+			err = msgp.WrapError(err, "ID")
+			return
+		}
+		// write "c"
+		err = en.Append(0xa1, 0x63)
+		if err != nil {
+			return
+		}
+		err = en.WriteInt64(z.C)
+		if err != nil {
+			err = msgp.WrapError(err, "C")
+			return
+		}
+		// write "r"
+		err = en.Append(0xa1, 0x72)
+		if err != nil {
+			return
+		}
+		err = en.WriteInt64(z.R)
+		if err != nil {
+			err = msgp.WrapError(err, "R")
+			return
+		}
+		// write "w"
+		err = en.Append(0xa1, 0x77)
+		if err != nil {
+			return
+		}
+		err = en.WriteInt64(z.W)
+		if err != nil {
+			err = msgp.WrapError(err, "W")
+			return
+		}
+		// write "h"
+		err = en.Append(0xa1, 0x68)
+		if err != nil {
+			return
+		}
+		err = en.WriteInt64(z.H)
+		if err != nil {
+			err = msgp.WrapError(err, "H")
+			return
+		}
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
+			// write "swipe"
+			err = en.Append(0xa5, 0x73, 0x77, 0x69, 0x70, 0x65)
+			if err != nil {
+				return
+			}
+			err = en.WriteBool(z.Swipe)
+			if err != nil {
+				err = msgp.WrapError(err, "Swipe")
+				return
+			}
+		}
+		if (zb0001Mask & 0x40) == 0 { // if not omitted
+			// write "gesture"
+			err = en.Append(0xa7, 0x67, 0x65, 0x73, 0x74, 0x75, 0x72, 0x65)
+			if err != nil {
+				return
+			}
+			err = en.WriteBool(z.Gesture)
+			if err != nil {
+				err = msgp.WrapError(err, "Gesture")
+				return
+			}
+		}
+		if (zb0001Mask & 0x80) == 0 { // if not omitted
+			// write "wheel"
+			err = en.Append(0xa5, 0x77, 0x68, 0x65, 0x65, 0x6c)
+			if err != nil {
+				return
+			}
+			err = en.WriteArrayHeader(uint32(len(z.Wheel)))
+			if err != nil {
+				err = msgp.WrapError(err, "Wheel")
+				return
+			}
+			for za0001 := range z.Wheel {
+				err = en.WriteInt(z.Wheel[za0001])
+				if err != nil {
+					err = msgp.WrapError(err, "Wheel", za0001)
+					return
+				}
+			}
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z *zoneIn) Msgsize() (s int) {
+	s = 1 + 3 + msgp.StringPrefixSize + len(z.ID) + 2 + msgp.Int64Size + 2 + msgp.Int64Size + 2 + msgp.Int64Size + 2 + msgp.Int64Size + 6 + msgp.BoolSize + 8 + msgp.BoolSize + 6 + msgp.ArrayHeaderSize + (len(z.Wheel) * (msgp.IntSize))
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
 func (z *zonesBody) DecodeMsg(dc *msgp.Reader) (err error) {
 	var field []byte
 	_ = field
@@ -9692,6 +9919,94 @@ func (z *zonesBody) EncodeMsg(en *msgp.Writer) (err error) {
 
 // Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
 func (z *zonesBody) Msgsize() (s int) {
+	s = 1 + 6 + msgp.ArrayHeaderSize
+	for za0001 := range z.Areas {
+		s += z.Areas[za0001].Msgsize()
+	}
+	return
+}
+
+// DecodeMsg implements msgp.Decodable
+func (z *zonesIn) DecodeMsg(dc *msgp.Reader) (err error) {
+	var field []byte
+	_ = field
+	var zb0001 uint32
+	zb0001, err = dc.ReadMapHeader()
+	if err != nil {
+		err = msgp.WrapError(err)
+		return
+	}
+	if zb0001 > z5817a858limitMaps {
+		err = msgp.ErrLimitExceeded
+		return
+	}
+	for zb0001 > 0 {
+		zb0001--
+		field, err = dc.ReadMapKeyPtr()
+		if err != nil {
+			err = msgp.WrapError(err)
+			return
+		}
+		switch msgp.UnsafeString(field) {
+		case "areas":
+			var zb0002 uint32
+			zb0002, err = dc.ReadArrayHeader()
+			if err != nil {
+				err = msgp.WrapError(err, "Areas")
+				return
+			}
+			if zb0002 > z5817a858limitArrays {
+				err = msgp.ErrLimitExceeded
+				return
+			}
+			if cap(z.Areas) >= int(zb0002) {
+				z.Areas = (z.Areas)[:zb0002]
+			} else {
+				z.Areas = make([]zoneIn, zb0002)
+			}
+			for za0001 := range z.Areas {
+				err = z.Areas[za0001].DecodeMsg(dc)
+				if err != nil {
+					err = msgp.WrapError(err, "Areas", za0001)
+					return
+				}
+			}
+		default:
+			err = dc.Skip()
+			if err != nil {
+				err = msgp.WrapError(err)
+				return
+			}
+		}
+	}
+	return
+}
+
+// EncodeMsg implements msgp.Encodable
+func (z *zonesIn) EncodeMsg(en *msgp.Writer) (err error) {
+	// map header, size 1
+	// write "areas"
+	err = en.Append(0x81, 0xa5, 0x61, 0x72, 0x65, 0x61, 0x73)
+	if err != nil {
+		return
+	}
+	err = en.WriteArrayHeader(uint32(len(z.Areas)))
+	if err != nil {
+		err = msgp.WrapError(err, "Areas")
+		return
+	}
+	for za0001 := range z.Areas {
+		err = z.Areas[za0001].EncodeMsg(en)
+		if err != nil {
+			err = msgp.WrapError(err, "Areas", za0001)
+			return
+		}
+	}
+	return
+}
+
+// Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+func (z *zonesIn) Msgsize() (s int) {
 	s = 1 + 6 + msgp.ArrayHeaderSize
 	for za0001 := range z.Areas {
 		s += z.Areas[za0001].Msgsize()

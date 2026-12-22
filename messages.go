@@ -1075,7 +1075,9 @@ func ReplyQuery(query Control, caps Caps) string {
 		// one answered, and pass the rest on.
 		caps = Merge(caps, Caps{V: v, Raw: encodeBody(&Caps{V: v})})
 	}
-	later := func(f string) bool { return f == FeatureMotion || f == FeatureCells }
+	later := func(f string) bool {
+		return f == FeatureMotion || f == FeatureCells || f == FeatureZones || f == FeaturePadSwipe
+	}
 	if versionBefore(v, "0.13") && slices.ContainsFunc(caps.Features, later) {
 		had := slices.DeleteFunc(slices.Clone(caps.Features), later)
 		raw := encodeBody(&Caps{V: v, Features: had})
