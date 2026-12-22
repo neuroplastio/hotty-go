@@ -61,12 +61,12 @@ func TestScannerSplits(t *testing.T) {
 		"\x1b]11;rgb:0/0/0\x1b\\", "\x1b[?62;22c", "\x1b]7279;a=ok\x1b[B", "\x1b",
 		"\x1b]7279;m=0;AAAA\x1b\\", "é", "\x1b]72790;x\x07", "\x1b[?1u",
 	}
-	seed := 11
+	seed := int64(11) // int64: the generator's modulus is past a 32-bit int
 	for round := range 200 {
 		var b strings.Builder
 		for range 6 {
 			seed = (seed*1103515245 + 12345) % 2147483648
-			b.WriteString(pieces[seed%len(pieces)])
+			b.WriteString(pieces[seed%int64(len(pieces))])
 		}
 		data := b.String()
 		every := make([]int, 0, len(data))

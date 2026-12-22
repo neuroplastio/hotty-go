@@ -143,11 +143,11 @@ func TestAcksStampWhatTheProgramRead(t *testing.T) {
 func TestAckOfAndWithAck(t *testing.T) {
 	for _, c := range []struct {
 		v  string
-		n  int
+		n  int64 // int64: 2^53 − 1 is past a 32-bit int
 		ok bool
 	}{{"0", 0, true}, {"12", 12, true}, {"9007199254740991", 1<<53 - 1, true}, {"9007199254740992", 0, false}, {"-1", 0, false}, {"01", 0, false}, {"x", 0, false}} {
 		n, ok := AckOf(Message{Control: Control{{"a", "ready"}, {"ack", c.v}}})
-		if ok != c.ok || ok && n != c.n {
+		if ok != c.ok || ok && int64(n) != c.n {
 			t.Errorf("%s: %d %v", c.v, n, ok)
 		}
 	}

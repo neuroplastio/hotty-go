@@ -2,6 +2,7 @@ package hotty
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -85,7 +86,9 @@ func TestZonesOfInvalid(t *testing.T) {
 	}
 	// The largest cells a body holds, and every mask once.
 	big := Message{Control: Control{{"a", "zones"}}, Payload: body(`{"areas":[{"id":"a","c":9007199254740991,"r":0,"w":9007199254740991,"h":1,"wheel":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}]}`)}
-	if got, err := ZonesOf(big); err != nil || len(got) != 1 || int64(got[0].C) != 1<<53-1 || len(got[0].Wheel) != 15 {
+	// Clamped to the largest int where int has 32 bits.
+	far := int(min(int64(1<<53-1), math.MaxInt))
+	if got, err := ZonesOf(big); err != nil || len(got) != 1 || got[0].C != far || got[0].W != far || got[0].R != 0 || len(got[0].Wheel) != 15 {
 		t.Errorf("the largest zone: %+v (%v)", got, err)
 	}
 	if got, err := ZonesOf(Message{Control: Control{{"a", "zones"}}, Payload: body(`{"areas":[` + strings.Join(many[:ZonesMax], ",") + `]}`)}); err != nil || len(got) != ZonesMax {
