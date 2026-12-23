@@ -1803,9 +1803,9 @@ type Event struct {
 	// gesturestart; in a wheelend the wheels' sum the host showed; in a
 	// coastcancel where the coast stopped. Nil when the detail has none.
 	Translation *Vec2
-	// Velocity is how fast the pointer moved as a dragend's was let go, in
-	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
-	// §9.1); nil when the detail has none.
+	// Velocity is how fast the pointer moved as a dragend's was let go, or a
+	// swipeend's finger lifted, in CSS pixels per millisecond, {0, 0} for
+	// one held still (SPEC §9.1, §9.13); nil when the detail has none.
 	Velocity *Vec2
 	// Origin is where a gestureend's centre was at the gesturestart, in
 	// CSS pixels from the element's border box's top left as the document

@@ -205,9 +205,9 @@ type Event struct {
 	// gesturestart; in a wheelend the wheels' sum the host showed; in a
 	// coastcancel where the coast stopped. Nil when the detail has none.
 	Translation *Vec2
-	// Velocity is how fast the pointer moved as a dragend's was let go, in
-	// CSS pixels per millisecond, {0, 0} for a pointer held still (SPEC
-	// §9.1); nil when the detail has none.
+	// Velocity is how fast the pointer moved as a dragend's was let go, or a
+	// swipeend's finger lifted, in CSS pixels per millisecond, {0, 0} for
+	// one held still (SPEC §9.1, §9.13); nil when the detail has none.
 	Velocity *Vec2
 	// Origin is where a gestureend's centre was at the gesturestart, in
 	// CSS pixels from the element's border box's top left as the document
@@ -562,7 +562,9 @@ func readDetail(e *Event) {
 		var d swipeDetail
 		if decodeBody(b, &d) {
 			e.Pointer, e.Translation = d.Pointer, vec(d.Tr)
-			e.Cut = e.Kind == EventSwipeEnd && d.Cut
+			if e.Kind == EventSwipeEnd {
+				e.Velocity, e.Cut = vec(d.V), d.Cut
+			}
 			readPointerCell(e, d.C, d.R)
 		}
 	case EventCoastCancel:
@@ -881,7 +883,11 @@ func detailOf(e Event, version string) []byte {
 		if tr == nil {
 			tr = &floatPair{}
 		}
-		d = &swipeDetail{C: c, R: r, Pointer: e.Pointer, Tr: tr, Cut: e.Kind == EventSwipeEnd && e.Cut}
+		s := &swipeDetail{C: c, R: r, Pointer: e.Pointer, Tr: tr}
+		if e.Kind == EventSwipeEnd {
+			s.V, s.Cut = vecPair(e.Velocity), e.Cut
+		}
+		d = s
 	case EventCoastCancel:
 		d = &coastCancelDetail{Tr: vecPair(e.Translation)}
 	case EventWheelEnd:

@@ -8420,6 +8420,43 @@ func (z *swipeDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 					return
 				}
 			}
+		case "velocity":
+			if dc.IsNil() {
+				err = dc.ReadNil()
+				if err != nil {
+					err = msgp.WrapError(err, "V")
+					return
+				}
+				z.V = nil
+			} else {
+				if z.V == nil {
+					z.V = new(floatPair)
+				}
+				var zb0003 uint32
+				zb0003, err = dc.ReadArrayHeader()
+				if err != nil {
+					err = msgp.WrapError(err, "V")
+					return
+				}
+				if zb0003 > z5817a858limitArrays {
+					err = msgp.ErrLimitExceeded
+					return
+				}
+				if zb0003 != 2 {
+					err = msgp.ArrayError{Wanted: 2, Got: zb0003}
+					return
+				}
+				z.V.X, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "V", "X")
+					return
+				}
+				z.V.Y, err = dc.ReadFloat64()
+				if err != nil {
+					err = msgp.WrapError(err, "V", "Y")
+					return
+				}
+			}
 		case "cut":
 			z.Cut, err = dc.ReadBool()
 			if err != nil {
@@ -8440,8 +8477,8 @@ func (z *swipeDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *swipeDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(5)
-	var zb0001Mask uint8 /* 5 bits */
+	zb0001Len := uint32(6)
+	var zb0001Mask uint8 /* 6 bits */
 	_ = zb0001Mask
 	if z.C == nil {
 		zb0001Len--
@@ -8459,9 +8496,13 @@ func (z *swipeDetail) EncodeMsg(en *msgp.Writer) (err error) {
 		zb0001Len--
 		zb0001Mask |= 0x8
 	}
-	if z.Cut == false {
+	if z.V == nil {
 		zb0001Len--
 		zb0001Mask |= 0x10
+	}
+	if z.Cut == false {
+		zb0001Len--
+		zb0001Mask |= 0x20
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -8551,6 +8592,35 @@ func (z *swipeDetail) EncodeMsg(en *msgp.Writer) (err error) {
 			}
 		}
 		if (zb0001Mask & 0x10) == 0 { // if not omitted
+			// write "velocity"
+			err = en.Append(0xa8, 0x76, 0x65, 0x6c, 0x6f, 0x63, 0x69, 0x74, 0x79)
+			if err != nil {
+				return
+			}
+			if z.V == nil {
+				err = en.WriteNil()
+				if err != nil {
+					return
+				}
+			} else {
+				// array header, size 2
+				err = en.Append(0x92)
+				if err != nil {
+					return
+				}
+				err = en.WriteFloat64(z.V.X)
+				if err != nil {
+					err = msgp.WrapError(err, "V", "X")
+					return
+				}
+				err = en.WriteFloat64(z.V.Y)
+				if err != nil {
+					err = msgp.WrapError(err, "V", "Y")
+					return
+				}
+			}
+		}
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
 			// write "cut"
 			err = en.Append(0xa3, 0x63, 0x75, 0x74)
 			if err != nil {
@@ -8582,6 +8652,12 @@ func (z *swipeDetail) Msgsize() (s int) {
 	}
 	s += 8 + msgp.StringPrefixSize + len(z.Pointer) + 12
 	if z.Tr == nil {
+		s += msgp.NilSize
+	} else {
+		s += 1 + msgp.Float64Size + msgp.Float64Size
+	}
+	s += 9
+	if z.V == nil {
 		s += msgp.NilSize
 	} else {
 		s += 1 + msgp.Float64Size + msgp.Float64Size

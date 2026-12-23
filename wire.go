@@ -333,6 +333,7 @@ type swipeDetail struct {
 	R       *int       `msg:"r,omitempty"`
 	Pointer string     `msg:"pointer,omitempty"`
 	Tr      *floatPair `msg:"translation,omitempty"`
+	V       *floatPair `msg:"velocity,omitempty"`
 	Cut     bool       `msg:"cut,omitempty"`
 }
 

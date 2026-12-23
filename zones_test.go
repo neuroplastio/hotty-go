@@ -105,6 +105,7 @@ func TestZoneEvents(t *testing.T) {
 		{Kind: EventSwipe, Target: "head", C: &c, R: &r, Pointer: PointerMouse, Translation: &Vec2{X: -61.5, Y: 2}},
 		{Kind: EventSwipeEnd, Target: "head", C: &c, R: &r, Pointer: PointerTouch, Translation: &Vec2{X: 2}, Cut: true},
 		{Kind: EventSwipeEnd, Target: "head", C: &c, R: &r, Pointer: PointerTouch, Translation: &Vec2{X: 2}},
+		{Kind: EventSwipeEnd, Target: "head", C: &c, R: &r, Pointer: PointerTouch, Translation: &Vec2{X: 2}, Velocity: &Vec2{X: 0.75, Y: -0.125}},
 		{Kind: EventGestureEnd, Target: "work", Gesture: &Gesture{Col: 7, Row: 2, Scale: 0.75, Fingers: 2}, Translation: &Vec2{X: 9}, Origin: &Vec2{X: 70, Y: 40}, Cut: true},
 		{Kind: EventWheel, Target: "work", Mods: ModSuper, Pointer: PointerMouse, Wheel: &Wheel{DY: 36, Col: 7, Row: 2}},
 	} {
@@ -115,7 +116,7 @@ func TestZoneEvents(t *testing.T) {
 		m := decodeOne(t, s)
 		got, ok := EventOf(m)
 		if !ok || got.Surface != "" || got.Target != e.Target || got.Cut != e.Cut || got.Pointer != e.Pointer ||
-			!reflect.DeepEqual(got.Translation, e.Translation) || !reflect.DeepEqual(got.Gesture, e.Gesture) || !reflect.DeepEqual(got.Wheel, e.Wheel) {
+			!reflect.DeepEqual(got.Translation, e.Translation) || !reflect.DeepEqual(got.Velocity, e.Velocity) || !reflect.DeepEqual(got.Gesture, e.Gesture) || !reflect.DeepEqual(got.Wheel, e.Wheel) {
 			t.Errorf("%s: read back as %+v", e.Kind, got)
 		}
 		if e.C != nil && (got.C == nil || *got.C != c || *got.R != r || got.At == nil || *got.At != (Cell{Col: c, Row: r})) {
@@ -131,10 +132,11 @@ func TestZoneEvents(t *testing.T) {
 	if m := decodeOne(t, EncodeEvent(Event{Kind: EventSwipe, Target: "head"})); len(m.Payload) != 0 {
 		t.Errorf("a swipe with no cell has a detail: %x", m.Payload)
 	}
-	// Cut is a swipeend's and a gestureend's only, as written and as read.
-	m = decodeOne(t, EncodeEvent(Event{Kind: EventSwipe, Target: "head", C: &c, R: &r, Cut: true}))
-	if strings.Contains(string(m.Payload), "cut") {
-		t.Errorf("a swipe writes cut: %x", m.Payload)
+	// Cut is a swipeend's and a gestureend's only, as written and as read,
+	// and a swipe's velocity its end's.
+	m = decodeOne(t, EncodeEvent(Event{Kind: EventSwipe, Target: "head", C: &c, R: &r, Velocity: &Vec2{X: 1}, Cut: true}))
+	if strings.Contains(string(m.Payload), "cut") || strings.Contains(string(m.Payload), "velocity") {
+		t.Errorf("a swipe writes cut or velocity: %x", m.Payload)
 	}
 	odd := Message{Control: Control{{"a", "ev"}, {"e", EventGesture}, {"t", "work"}}, Payload: body(`{"c":1,"r":1,"fingers":2,"cut":true}`)}
 	if got, _ := EventOf(odd); got.Cut {
