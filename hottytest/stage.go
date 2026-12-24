@@ -77,11 +77,17 @@ func (h *Host) placeStage(s *Surface, m hotty.Message) (code, detail string, ext
 	if e := (*hotty.Error)(nil); errors.As(err, &e) {
 		return e.Code, e.Detail, nil
 	}
+	parts := h.stages(hotty.FeatureParts) && h.hears(hotty.FeatureCells)
+	if !parts {
+		withoutParts(&p)
+	}
 	switch {
 	case s.detached:
 		return hotty.EDETACHED, s.name, nil
-	case !h.alt || h.scr.col != 0 || h.scr.row != h.scr.top:
+	case !h.alt || !parts && (h.scr.col != 0 || h.scr.row != h.scr.top):
 		return hotty.EINVAL, "a stage is at the top left of the alternate screen", nil
+	case parts && (h.scr.col+size.Cols > h.scr.cols || h.scr.row-h.scr.top+size.Rows > h.scr.rows):
+		return hotty.EINVAL, "a stage is on the screen", nil
 	case s.plan != nil && p.Rev <= s.plan.Rev:
 		return hotty.EINVAL, "stale rev", nil
 	}
@@ -94,25 +100,58 @@ func (h *Host) placeStage(s *Surface, m hotty.Message) (code, detail string, ext
 	for _, r := range p.Routes {
 		poses = append(poses, r.Views)
 	}
+	if p.Via != nil {
+		poses = append(poses, p.Via.Views)
+	}
 	for _, v := range slices.Concat(poses...) {
 		if src := h.surfaces[v.Src]; v.Src != "" && (src == nil || src.stage != s.name || src.stageGen != s.gen) {
 			return hotty.EINVAL, "view " + v.ID + ": " + v.Src + " is no source of " + s.name, nil
 		}
 	}
-	for i, v := range p.Views {
-		if v.Cells == "" {
-			continue
+	live := func(v hotty.MotionView) (at hotty.Rect, detail string) {
+		c := h.surfaces[v.Cells+v.Held]
+		if v.Held != "" && (c == nil || c.cells || c.stage != "" || !c.placed || !c.alt || c.plan != nil || c.place.Z >= size.Z) {
+			return at, "view " + v.ID + ": " + v.Held + " is not placed under the stage"
 		}
-		c := h.surfaces[v.Cells]
-		if !h.hears(hotty.FeatureCells) || c == nil || !c.cells || !c.placed || !c.alt {
-			return hotty.EINVAL, "view " + v.ID + ": no cells " + v.Cells, nil
+		if v.Cells != "" && (!h.hears(hotty.FeatureCells) || c == nil || !c.cells || !c.placed || !c.alt) {
+			return at, "view " + v.ID + ": no cells " + v.Cells
 		}
-		row := c.row - h.scr.top
-		if c.col+c.place.Cols > size.Cols || row < 0 || row+c.place.Rows > size.Rows {
-			return hotty.EINVAL, "view " + v.ID + ": its cells are out of the stage", nil
+		part := hotty.Part{Cols: c.place.Cols, Rows: c.place.Rows}
+		if v.Part != nil {
+			if v.Part.Col+v.Part.Cols > part.Cols || v.Part.Row+v.Part.Rows > part.Rows {
+				return at, "view " + v.ID + ": its part is out of its surface"
+			}
+			part = *v.Part
+		}
+		col, row := c.col-h.scr.col+part.Col, c.row-h.scr.row+part.Row
+		if col < 0 || col+part.Cols > size.Cols || row < 0 || row+part.Rows > size.Rows {
+			return at, "view " + v.ID + ": its cells are out of the stage"
 		}
 		css := h.caps.CellCSS
-		at := hotty.Rect{X: float64(c.col) * css.W, Y: float64(row) * css.H, W: float64(c.place.Cols) * css.W, H: float64(c.place.Rows) * css.H}
+		return hotty.Rect{X: float64(col) * css.W, Y: float64(row) * css.H, W: float64(part.Cols) * css.W, H: float64(part.Rows) * css.H}, ""
+	}
+	if p.Via != nil {
+		for i, v := range p.Via.Views {
+			if v.Cells+v.Held == "" {
+				continue
+			}
+			at, detail := live(v)
+			if detail != "" {
+				return hotty.EINVAL, "via: " + detail, nil
+			}
+			if v.R == nil {
+				p.Via.Views[i].R = &at
+			}
+		}
+	}
+	for i, v := range p.Views {
+		if v.Cells+v.Held == "" {
+			continue
+		}
+		at, detail := live(v)
+		if detail != "" {
+			return hotty.EINVAL, detail, nil
+		}
 		if r := v.R; r != nil && max(math.Abs(r.X-at.X), math.Abs(r.Y-at.Y), math.Abs(r.W-at.W), math.Abs(r.H-at.H)) > 0.5 {
 			return hotty.EINVAL, "view " + v.ID + ": r is not where its cells are", nil
 		}
@@ -121,11 +160,78 @@ func (h *Host) placeStage(s *Surface, m hotty.Message) (code, detail string, ext
 	if code, detail, extra = h.place(s, m); code != "" {
 		return code, detail, extra
 	}
+	s.moves = (p.MS == nil || *p.MS > 0) && h.stages(hotty.FeatureParts) && (s.route != "" || usesParts(&p))
 	s.plan, s.taking, s.camera = &p, "", hotty.Camera{K: 1}
+	s.route, s.scrubbed = "", hotty.ScrubTo{}
 	if p.Camera != nil {
 		s.camera = *p.Camera
 	}
 	return "", "", extra
+}
+
+// withoutParts drops what a host that lacks FeatureParts does not know.
+func withoutParts(p *hotty.MotionPlan) {
+	p.Ease, p.Via = nil, nil
+	for i := range p.Views {
+		v := &p.Views[i]
+		*v = hotty.MotionView{ID: v.ID, Src: v.Src, Cells: v.Cells, R: v.R, Clip: v.Clip, Alpha: v.Alpha, World: v.World, Scroll: v.Scroll, Hit: v.Hit}
+	}
+}
+
+// usesParts is whether a plan has what FeatureParts adds to one.
+func usesParts(p *hotty.MotionPlan) bool {
+	return p.Ease != nil || p.Via != nil || slices.ContainsFunc(p.Views, func(v hotty.MotionView) bool {
+		return v.Part != nil || v.Held != "" || v.Pin != "" || v.When != nil || v.From != nil
+	})
+}
+
+// scrubStage moves a route of a stage as the program says.
+func (h *Host) scrubStage(s *Surface, m hotty.Message) (code, detail string) {
+	route, to, err := hotty.ScrubOf(m)
+	if e := (*hotty.Error)(nil); errors.As(err, &e) {
+		return e.Code, e.Detail
+	}
+	if s.plan == nil || !h.stages(hotty.FeatureParts) {
+		return hotty.EINVAL, s.name + " is no stage to scrub"
+	}
+	if _, ok := s.plan.Routes[route]; !ok {
+		return hotty.EINVAL, "no route " + route
+	}
+	if s.taking != "" {
+		return "", "" // the user has it
+	}
+	s.moves = to.MS > 0
+	if s.route, s.scrubbed = route, to; to.At == 0 {
+		s.route = ""
+	}
+	return "", ""
+}
+
+// Scrubbed is the route that the program has moved the stage along since its
+// last plan (hotty.Scrub), and where to: "" for none, or one back at 0.
+func (s *Surface) Scrubbed() (route string, to hotty.ScrubTo) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.route, s.scrubbed
+}
+
+// StageLanded has a stage's move land (SPEC §9.14): the program hears
+// EventLanded, once for a plan that uses FeatureParts or comes after a
+// scrub, or for a scrub with MS. ErrNoAction, and no event, where the last of
+// them moved nothing, or it has heard it.
+func (h *Host) StageLanded(stage string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s, err := h.stageNow(stage)
+	if err != nil {
+		return err
+	}
+	if !s.moves {
+		return ErrNoAction
+	}
+	s.moves = false
+	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Kind: hotty.EventLanded, Rev: s.plan.Rev}))
+	return nil
 }
 
 // Plan is the stage's plan, as the program last sent it with each view's
@@ -329,8 +435,12 @@ func (h *Host) Composed(stage string) string {
 	var b strings.Builder
 	for _, v := range s.plan.Views {
 		switch {
-		case v.Cells != "":
-			fmt.Fprintf(&b, "%s: [%s]\n", v.ID, v.Cells)
+		case v.Cells+v.Held != "":
+			part := ""
+			if p := v.Part; p != nil {
+				part = fmt.Sprintf(" %d,%d %dx%d", p.Col, p.Row, p.Cols, p.Rows)
+			}
+			fmt.Fprintf(&b, "%s: [%s%s]\n", v.ID, v.Cells+v.Held, part)
 		case v.Src != "" && h.surfaces[v.Src] != nil:
 			fmt.Fprintf(&b, "%s: %s\n", v.ID, strings.Join(strings.Fields(textOf(h.surfaces[v.Src].doc)), " "))
 		}

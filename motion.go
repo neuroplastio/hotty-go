@@ -16,8 +16,8 @@ import (
 //go:generate msgp -file motion.go -o motion_gen.go -marshal=false -tests=false -unexported
 //msgp:newtime
 //msgp:limit arrays:512 maps:128
-//msgp:tuple rectNum cameraNum pairNum
-//msgp:ignore MotionPlan MotionRoute MotionView MotionHit Rect Camera
+//msgp:tuple rectNum cameraNum pairNum easeNum partInts
+//msgp:ignore MotionPlan MotionRoute MotionView MotionHit Rect Camera Part Pin Ease ViewStart ScrubTo
 
 // The limits of a plan (MotionOf). One past any of them is EINVAL.
 const (
@@ -45,6 +45,35 @@ type Rect struct{ X, Y, W, H float64 }
 // on the stage, in CSS pixels. K is from CameraMin to CameraMax. A program
 // with no camera has {0, 0, 1}.
 type Camera struct{ X, Y, K float64 }
+
+// Part is a rectangle of a placed surface in cells: its left column and top
+// row, counted from the surface's top left, and its columns and rows.
+type Part struct{ Col, Row, Cols, Rows int }
+
+// Pin is the corner of a view that what it shows stays on, at its own size:
+// a pane's text starts at its left and stands on its top or its bottom.
+type Pin string
+
+const (
+	// Stretched fits what a view shows to the view's size.
+	Stretched Pin = ""
+	// PinTopLeft keeps the top left corner in place.
+	PinTopLeft Pin = "tl"
+	// PinBottomLeft keeps the bottom left corner in place, where a shell's
+	// prompt is.
+	PinBottomLeft Pin = "bl"
+)
+
+// ViewStart is where a view that arrives starts, each as in its place if it
+// is nil.
+type ViewStart struct {
+	R, Clip *Rect
+	Alpha   *float64
+}
+
+// Ease is a curve as CSS's cubic-bezier(X1, Y1, X2, Y2): an X is from 0 to 1,
+// and a Y from -1 to 2.
+type Ease struct{ X1, Y1, X2, Y2 float64 }
 
 // MotionPlan is what a stage shows at rest, and where its gestures can take
 // it (Motion). Nothing in it asks the program for a frame: the host moves
@@ -76,6 +105,14 @@ type MotionPlan struct {
 	// Shift is how far the views that only one of the two poses has travel
 	// as the host animates to this plan.
 	Shift Vec2
+	// Ease is the curve of MS; nil for the host's. It and the fields below
+	// need FeatureParts.
+	Ease *Ease
+	// Via is a pose the move runs to before it lands in Views, which then
+	// begin where it ends: it gives a view that leaves an end of its own.
+	// Its Distance and Threshold mean nothing. Unlike a route it may show
+	// Cells and Held, with a Part, at any R, Clip and Alpha.
+	Via *MotionRoute
 }
 
 // MotionRoute is the pose an action leads to. Views with the same ID in
@@ -106,7 +143,8 @@ type MotionView struct {
 	// view that shows none, such as a region that is only hit.
 	Src string
 	// Cells is the cells surface it shows live (Cells), at most one in a
-	// plan and none in a route; empty for none. It takes its rectangle from
+	// plan and none in a route; empty for none. With FeatureParts several
+	// views of a plan show it, each with a Part. It takes its rectangle from
 	// the surface's placement, and neither World, Scroll, Clip nor an Alpha
 	// but 1. Src beside it is what a prepared pose, which shows no cells,
 	// has in its place.
@@ -127,6 +165,26 @@ type MotionView struct {
 	// Hit is what the user can do on the view; nil for a view the pointer
 	// goes through, to the one below.
 	Hit *MotionHit
+
+	// The rest needs FeatureParts.
+
+	// Held is a placed surface with a document that the view shows live, as
+	// Cells is one of cells and in its place: under the stage, and in a plan
+	// that shows cells. Not in a route.
+	Held string
+	// Part is what of Cells or Held it shows; nil for all.
+	Part *Part
+	// Pin keeps what it shows at its own size while the view changes its.
+	Pin Pin
+	// When is the part of the move's progress, after Ease, in which the view
+	// goes to its place here, from When[0] to When[1]; nil is {0, 1}.
+	When *[2]float64
+	// From is where it starts if the pose the move leaves lacks it; nil has
+	// it travel by the Shift of the plan or the route.
+	From *ViewStart
+	// Fill is the colour around what a pinned view shows, as #rrggbb. Empty
+	// is the terminal's background with Cells, and nothing with Held.
+	Fill string
 }
 
 // MotionHit names the action each gesture on a view takes; empty for one
@@ -156,12 +214,20 @@ type MotionHit struct {
 type planBody struct {
 	Ack    string     `msg:"ack,omitempty"`
 	Camera *cameraNum `msg:"camera,omitempty"`
+	Ease   *easeNum   `msg:"ease,omitempty"`
 	MS     *int       `msg:"ms,omitempty"`
 	Rev    int        `msg:"rev"`
 	Reveal string     `msg:"reveal,omitempty"`
 	Routes *msgp.Raw  `msg:"routes,omitempty"`
 	Shift  *pairNum   `msg:"shift,omitempty"`
+	Via    *routeBody `msg:"via,omitempty"`
 	Views  []viewBody `msg:"views"`
+}
+
+type scrubBody struct {
+	At   *msgp.Number `msg:"at"`
+	Ease *easeNum     `msg:"ease,omitempty"`
+	MS   int          `msg:"ms,omitempty"`
 }
 
 type routeBody struct {
@@ -176,12 +242,24 @@ type viewBody struct {
 	Alpha  *msgp.Number `msg:"alpha,omitempty"`
 	Cells  string       `msg:"cells,omitempty"`
 	Clip   *rectNum     `msg:"clip,omitempty"`
+	Fill   string       `msg:"fill,omitempty"`
+	From   *startBody   `msg:"from,omitempty"`
+	Held   string       `msg:"held,omitempty"`
 	Hit    *hitBody     `msg:"hit,omitempty"`
 	ID     string       `msg:"id"`
+	Part   *partInts    `msg:"part,omitempty"`
+	Pin    string       `msg:"pin,omitempty"`
 	R      *rectNum     `msg:"r,omitempty"`
 	Scroll string       `msg:"scroll,omitempty"`
 	Src    string       `msg:"src,omitempty"`
+	When   *pairNum     `msg:"when,omitempty"`
 	World  bool         `msg:"world,omitempty"`
+}
+
+type startBody struct {
+	Alpha *msgp.Number `msg:"alpha,omitempty"`
+	Clip  *rectNum     `msg:"clip,omitempty"`
+	R     *rectNum     `msg:"r,omitempty"`
 }
 
 type hitBody struct {
@@ -202,6 +280,10 @@ type rectNum struct{ X, Y, W, H msgp.Number }
 type cameraNum struct{ X, Y, K msgp.Number }
 
 type pairNum struct{ X, Y msgp.Number }
+
+type easeNum struct{ X1, Y1, X2, Y2 msgp.Number }
+
+type partInts struct{ C, R, W, H int }
 
 // Source creates a source or replaces its document (SPEC §5.6): a document
 // of a fixed size, in cells, that is never placed, and that the plans of
@@ -251,6 +333,69 @@ func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption
 // places the stage, and restores it (DECRC), as PlaceAt does.
 func MotionHome(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string {
 	return "\x1b7\x1b[H" + Motion(surface, cols, rows, plan, opts...) + "\x1b8"
+}
+
+// MotionAt is Motion for a stage of cols by rows cells with its top left
+// corner at cell (x, y), counted from 0 at the screen's top left, as PlaceAt
+// has it: a work area of the screen, whose cells and surfaces outside stay
+// live. z is the stage's (Placement.Z): the surfaces its views name in Held
+// have a smaller one. It needs FeatureParts.
+func MotionAt(surface string, x, y, cols, rows, z int, plan MotionPlan, opts ...ReplyOption) string {
+	c := Control{{"a", "place"}, {"s", surface}, {"c", strconv.Itoa(cols)}, {"r", strconv.Itoa(rows)}, {"z", strconv.Itoa(z)}, {"C", "1"}, {"motion", "1"}}
+	return "\x1b7\x1b[" + strconv.Itoa(y+1) + ";" + strconv.Itoa(x+1) + "H" + command(c, encodePlan(plan), ReplyOnError, opts) + "\x1b8"
+}
+
+// ScrubTo is where Scrub puts a route.
+type ScrubTo struct {
+	// At is the progress to go to, from 0, the plan's own pose, to 1, the
+	// route's.
+	At float64
+	// MS is how long to take from where the route is now, in milliseconds,
+	// to MotionMSMax; 0 for at once.
+	MS int
+	// Ease is the curve of MS; nil for the host's.
+	Ease *Ease
+}
+
+// Scrub moves a route of a stage's plan to a point of its progress
+// (a=scrub), for a program that follows a drag itself. The newest one is
+// what the next frame shows. No event answers it. To take the action, the
+// program sends the next plan with the route as its Ack, which finishes the
+// move from where it is; to give it up, a Scrub to 0. A program sends it
+// only where the host's features have FeatureParts. It is answered on error.
+func Scrub(stage, route string, to ScrubTo, opts ...ReplyOption) string {
+	at := number(to.At)
+	return command(Control{{"a", "scrub"}, {"s", stage}, {"t", route}}, encodeBody(&scrubBody{At: &at, MS: to.MS, Ease: easeBody(to.Ease)}), ReplyOnError, opts)
+}
+
+// Live says that what the view of a stage's last plan shows live is ready
+// (a=live); an empty view is all of them. From then on the view shows it and
+// not its picture, in the middle of the move too. A program sends it only
+// where the host's features have FeatureParts. It is answered on error.
+func Live(stage, view string, opts ...ReplyOption) string {
+	c := Control{{"a", "live"}, {"s", stage}}
+	if view != "" {
+		c = append(c, KV{"t", view})
+	}
+	return command(c, nil, ReplyOnError, opts)
+}
+
+// ScrubOf reads a scrub command, as a host or a relay does. What a host
+// refuses in it, but for a route the stage lacks, is an *Error with Code
+// EINVAL.
+func ScrubOf(m Message) (route string, to ScrubTo, err error) {
+	fail := func(detail string) (string, ScrubTo, error) {
+		return "", ScrubTo{}, &Error{Code: EINVAL, Detail: detail, Re: Get(m.Control, "a"), Surface: Get(m.Control, "s")}
+	}
+	var b scrubBody
+	if !decodeBody(m.Payload, &b) || b.At == nil {
+		return fail("scrub does not decode")
+	}
+	to = ScrubTo{At: float(*b.At), MS: b.MS, Ease: easeOf(b.Ease)}
+	if !(to.At >= 0 && to.At <= 1) || to.MS < 0 || to.MS > MotionMSMax || !validEase(to.Ease) {
+		return fail("scrub out of range")
+	}
+	return Get(m.Control, "t"), to, nil
 }
 
 // SourceOf reads the stage and the size of a doc command that makes a
@@ -317,7 +462,11 @@ func MotionOf(m Message) (MotionPlan, error) {
 	if !decodeBody(m.Payload, &b) {
 		return fail("plan does not decode")
 	}
-	p := MotionPlan{Rev: b.Rev, Views: viewsOf(b.Views), MS: b.MS, Camera: cameraOf(b.Camera), Reveal: b.Reveal, Ack: b.Ack, Shift: shiftOf(b.Shift)}
+	p := MotionPlan{Rev: b.Rev, Views: viewsOf(b.Views), MS: b.MS, Camera: cameraOf(b.Camera), Reveal: b.Reveal, Ack: b.Ack, Shift: shiftOf(b.Shift), Ease: easeOf(b.Ease)}
+	if b.Via != nil {
+		via := routeOf(*b.Via)
+		p.Via = &via
+	}
 	if b.Routes != nil {
 		if msgp.NextType(*b.Routes) != msgp.MapType {
 			return fail("routes is not a map")
@@ -332,7 +481,7 @@ func MotionOf(m Message) (MotionPlan, error) {
 			if !decodeBody(f.value, &r) {
 				return fail("route " + f.key + " does not decode")
 			}
-			p.Routes[f.key] = MotionRoute{Views: viewsOf(r.Views), Camera: cameraOf(r.Camera), Shift: shiftOf(r.Shift), Distance: floatOf(r.Distance), Threshold: floatOf(r.Threshold)}
+			p.Routes[f.key] = routeOf(r)
 		}
 	}
 	if detail := planFault(p); detail != "" {
@@ -350,8 +499,18 @@ func planFault(p MotionPlan) string {
 		return "ms out of range"
 	case !motionName(p.Reveal), !motionName(p.Ack):
 		return "bad action name"
+	case !validEase(p.Ease):
+		return "ease out of range"
 	}
-	if d := poseFault(p.Views, p.Camera, p.Shift, true); d != "" {
+	if d := poseFault(p.Views, p.Camera, p.Shift, ownPose); d != "" {
+		return d
+	}
+	if p.Via != nil {
+		if d := poseFault(p.Via.Views, p.Via.Camera, p.Via.Shift, viaPose); d != "" {
+			return "via: " + d
+		}
+	}
+	if d := boundFault(p); d != "" {
 		return d
 	}
 	for _, name := range slices.Sorted(maps.Keys(p.Routes)) {
@@ -364,16 +523,61 @@ func planFault(p MotionPlan) string {
 				return "route " + name + ": distance or threshold out of range"
 			}
 		}
-		if d := poseFault(r.Views, r.Camera, r.Shift, false); d != "" {
+		if d := poseFault(r.Views, r.Camera, r.Shift, routePose); d != "" {
 			return "route " + name + ": " + d
 		}
 	}
 	return ""
 }
 
-// poseFault says what a host refuses in a pose's views; live is whether it
-// is the plan's own, which may show cells.
-func poseFault(views []MotionView, c *Camera, shift Vec2, live bool) string {
+// boundFault says what a host refuses in how a plan's views share the
+// surfaces they show live.
+func boundFault(p MotionPlan) string {
+	cells, whole, n, held := "", false, 0, false
+	for _, v := range p.Views {
+		held = held || v.Held != ""
+		if v.Cells == "" {
+			continue
+		}
+		if n++; n > 1 && v.Cells != cells {
+			return "view " + v.ID + ": cells of a second surface"
+		}
+		cells, whole = v.Cells, whole || v.Part == nil
+	}
+	if n > 1 && whole {
+		return "several views of cells, one with no part"
+	}
+	if p.Via != nil {
+		for _, v := range p.Via.Views {
+			held = held || v.Held != ""
+			if v.Cells != "" && v.Cells != cells {
+				return "via: view " + v.ID + ": cells the plan's views have not"
+			}
+		}
+	}
+	if held && n == 0 {
+		return "held with no view of cells"
+	}
+	return ""
+}
+
+func validEase(e *Ease) bool {
+	x := func(n float64) bool { return n >= 0 && n <= 1 }
+	y := func(n float64) bool { return n >= -1 && n <= 2 }
+	return e == nil || x(e.X1) && y(e.Y1) && x(e.X2) && y(e.Y2)
+}
+
+// poseKind is where a pose is in a plan, which says what its views may show.
+type poseKind int
+
+const (
+	ownPose poseKind = iota // what a stage shows at rest
+	routePose
+	viaPose
+)
+
+// poseFault says what a host refuses in a pose's views.
+func poseFault(views []MotionView, c *Camera, shift Vec2, kind poseKind) string {
 	switch {
 	case len(views) > MotionViewsMax:
 		return "more than 512 views"
@@ -382,7 +586,7 @@ func poseFault(views []MotionView, c *Camera, shift Vec2, live bool) string {
 	case c != nil && !(bounded(c.X, c.Y) && c.K >= CameraMin && c.K <= CameraMax):
 		return "camera out of range"
 	}
-	ids, cells := make(map[string]bool, len(views)), 0
+	ids := make(map[string]bool, len(views))
 	for _, v := range views {
 		if v.ID == "" || !motionName(v.ID) {
 			return "bad view id"
@@ -391,11 +595,25 @@ func poseFault(views []MotionView, c *Camera, shift Vec2, live bool) string {
 			return "view " + v.ID + " given twice"
 		}
 		ids[v.ID] = true
-		fault := ""
+		fault, live := "", v.Cells != "" || v.Held != ""
 		switch {
-		case !motionName(v.Src) || !motionName(v.Scroll) || v.Cells != "" && !ValidName(v.Cells):
+		case !motionName(v.Src) || !motionName(v.Scroll) || v.Cells != "" && !ValidName(v.Cells) || v.Held != "" && !ValidName(v.Held):
 			fault = "bad name"
-		case v.R == nil && v.Cells == "":
+		case v.Cells != "" && v.Held != "":
+			fault = "cells and held"
+		case v.Part != nil && !live:
+			fault = "a part of nothing"
+		case v.Part != nil && (v.Part.Col < 0 || v.Part.Row < 0 || v.Part.Cols < 1 || v.Part.Rows < 1 || v.Part.Cols > MaxSize || v.Part.Rows > MaxSize):
+			fault = "part out of range"
+		case !slices.Contains([]Pin{Stretched, PinTopLeft, PinBottomLeft}, v.Pin):
+			fault = "bad pin"
+		case v.When != nil && !(0 <= v.When[0] && v.When[0] <= v.When[1] && v.When[1] <= 1):
+			fault = "when out of range"
+		case v.From != nil && !validStart(*v.From):
+			fault = "from out of range"
+		case v.Fill != "" && !validColor(v.Fill):
+			fault = "bad fill"
+		case v.R == nil && !live:
 			fault = "no r"
 		case v.R != nil && !validRect(*v.R), v.Clip != nil && !validRect(*v.Clip):
 			fault = "rectangle out of range"
@@ -403,9 +621,9 @@ func poseFault(views []MotionView, c *Camera, shift Vec2, live bool) string {
 			fault = "alpha out of range"
 		case v.World && c == nil:
 			fault = "world with no camera"
-		case v.Cells != "" && !live:
+		case live && kind == routePose:
 			fault = "cells in a route"
-		case v.Cells != "" && (v.World || v.Scroll != "" || v.Clip != nil || v.Alpha != nil && *v.Alpha != 1):
+		case live && (v.World || v.Scroll != ""), live && kind == ownPose && (v.Clip != nil || v.Alpha != nil && *v.Alpha != 1):
 			fault = "cells with world, scroll, clip or alpha"
 		}
 		if h := v.Hit; h != nil {
@@ -415,16 +633,24 @@ func poseFault(views []MotionView, c *Camera, shift Vec2, live bool) string {
 				}
 			}
 		}
-		if v.Cells != "" {
-			if cells++; cells > 1 {
-				fault = "a second view with cells"
-			}
-		}
 		if fault != "" {
 			return "view " + v.ID + ": " + fault
 		}
 	}
 	return ""
+}
+
+func validStart(s ViewStart) bool {
+	return (s.R == nil || validRect(*s.R)) && (s.Clip == nil || validRect(*s.Clip)) && (s.Alpha == nil || *s.Alpha >= 0 && *s.Alpha <= 1)
+}
+
+// validColor reports whether s is #rrggbb.
+func validColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	_, err := strconv.ParseUint(s[1:], 16, 32)
+	return err == nil
 }
 
 // motionName reports whether s may name something in a plan, or be the
@@ -456,24 +682,45 @@ func validRect(r Rect) bool { return bounded(r.X, r.Y, r.W, r.H) && r.W > 0 && r
 
 // encodePlan is a plan's body.
 func encodePlan(p MotionPlan) []byte {
-	b := planBody{Rev: p.Rev, MS: p.MS, Views: viewBodies(p.Views), Camera: cameraBody(p.Camera), Reveal: p.Reveal, Ack: p.Ack, Shift: shiftBody(p.Shift)}
+	b := planBody{Rev: p.Rev, MS: p.MS, Views: viewBodies(p.Views), Camera: cameraBody(p.Camera), Reveal: p.Reveal, Ack: p.Ack, Shift: shiftBody(p.Shift), Ease: easeBody(p.Ease)}
+	if p.Via != nil {
+		via := routeBodyOf(*p.Via)
+		b.Via = &via
+	}
 	if len(p.Routes) > 0 {
 		raw := msgp.Raw(msgp.AppendMapHeader(nil, uint32(len(p.Routes))))
 		for _, name := range slices.Sorted(maps.Keys(p.Routes)) {
-			r := p.Routes[name]
 			raw = msgp.AppendString(raw, name)
-			raw = append(raw, encodeBody(&routeBody{Views: viewBodies(r.Views), Camera: cameraBody(r.Camera), Shift: shiftBody(r.Shift),
-				Distance: numberOf(r.Distance), Threshold: numberOf(r.Threshold)})...)
+			r := routeBodyOf(p.Routes[name])
+			raw = append(raw, encodeBody(&r)...)
 		}
 		b.Routes = &raw
 	}
 	return encodeBody(&b)
 }
 
+func routeBodyOf(r MotionRoute) routeBody {
+	return routeBody{Views: viewBodies(r.Views), Camera: cameraBody(r.Camera), Shift: shiftBody(r.Shift), Distance: numberOf(r.Distance), Threshold: numberOf(r.Threshold)}
+}
+
+func routeOf(r routeBody) MotionRoute {
+	return MotionRoute{Views: viewsOf(r.Views), Camera: cameraOf(r.Camera), Shift: shiftOf(r.Shift), Distance: floatOf(r.Distance), Threshold: floatOf(r.Threshold)}
+}
+
 func viewBodies(views []MotionView) []viewBody {
 	out := make([]viewBody, len(views))
 	for i, v := range views {
-		out[i] = viewBody{ID: v.ID, Src: v.Src, Cells: v.Cells, R: rectBody(v.R), Clip: rectBody(v.Clip), Alpha: numberOf(v.Alpha), World: v.World, Scroll: v.Scroll, Hit: hitBodyOf(v.Hit)}
+		out[i] = viewBody{ID: v.ID, Src: v.Src, Cells: v.Cells, R: rectBody(v.R), Clip: rectBody(v.Clip), Alpha: numberOf(v.Alpha), World: v.World, Scroll: v.Scroll, Hit: hitBodyOf(v.Hit),
+			Held: v.Held, Pin: string(v.Pin), Fill: v.Fill}
+		if p := v.Part; p != nil {
+			out[i].Part = &partInts{p.Col, p.Row, p.Cols, p.Rows}
+		}
+		if w := v.When; w != nil {
+			out[i].When = &pairNum{number(w[0]), number(w[1])}
+		}
+		if s := v.From; s != nil {
+			out[i].From = &startBody{R: rectBody(s.R), Clip: rectBody(s.Clip), Alpha: numberOf(s.Alpha)}
+		}
 	}
 	return out
 }
@@ -481,7 +728,17 @@ func viewBodies(views []MotionView) []viewBody {
 func viewsOf(views []viewBody) []MotionView {
 	out := make([]MotionView, len(views))
 	for i, v := range views {
-		out[i] = MotionView{ID: v.ID, Src: v.Src, Cells: v.Cells, R: rectOf(v.R), Clip: rectOf(v.Clip), Alpha: floatOf(v.Alpha), World: v.World, Scroll: v.Scroll, Hit: hitOf(v.Hit)}
+		out[i] = MotionView{ID: v.ID, Src: v.Src, Cells: v.Cells, R: rectOf(v.R), Clip: rectOf(v.Clip), Alpha: floatOf(v.Alpha), World: v.World, Scroll: v.Scroll, Hit: hitOf(v.Hit),
+			Held: v.Held, Pin: Pin(v.Pin), Fill: v.Fill}
+		if p := v.Part; p != nil {
+			out[i].Part = &Part{Col: p.C, Row: p.R, Cols: p.W, Rows: p.H}
+		}
+		if w := v.When; w != nil {
+			out[i].When = &[2]float64{float(w.X), float(w.Y)}
+		}
+		if s := v.From; s != nil {
+			out[i].From = &ViewStart{R: rectOf(s.R), Clip: rectOf(s.Clip), Alpha: floatOf(s.Alpha)}
+		}
 	}
 	return out
 }
@@ -564,6 +821,20 @@ func cameraOf(n *cameraNum) *Camera {
 		return nil
 	}
 	return &Camera{X: float(n.X), Y: float(n.Y), K: float(n.K)}
+}
+
+func easeBody(e *Ease) *easeNum {
+	if e == nil {
+		return nil
+	}
+	return &easeNum{number(e.X1), number(e.Y1), number(e.X2), number(e.Y2)}
+}
+
+func easeOf(n *easeNum) *Ease {
+	if n == nil {
+		return nil
+	}
+	return &Ease{X1: float(n.X1), Y1: float(n.Y1), X2: float(n.X2), Y2: float(n.Y2)}
 }
 
 func shiftBody(v Vec2) *pairNum {

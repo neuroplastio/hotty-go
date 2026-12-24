@@ -86,6 +86,13 @@ const (
 	// Camera (SPEC §9.12), now and then while it moves and once it rests:
 	// Event.Camera is where it is. The program sends nothing back.
 	EventCamera = "camera"
+
+	// EventLanded is a move of a stage that is over: to a plan that uses
+	// what FeatureParts adds or that comes after a Scrub, or a Scrub with MS.
+	// Event.Rev is the plan's. None comes for a move that another plan or
+	// scrub cut short, nor for one of no time. The program sends nothing
+	// back.
+	EventLanded = "landed"
 )
 
 // The kinds of pointer, as Pointer Events name them (SPEC §9), in
@@ -587,6 +594,11 @@ func readDetail(e *Event) {
 		if decodeBody(b, &d) {
 			e.Rev, e.Camera = d.Rev, (*Camera)(d.Camera)
 		}
+	case EventLanded:
+		var d motionDetail
+		if decodeBody(b, &d) {
+			e.Rev = d.Rev
+		}
 	case EventPointer:
 		var d pointerDetail
 		if decodeBody(b, &d) {
@@ -896,6 +908,8 @@ func detailOf(e Event, version string) []byte {
 		d = &motionDetail{Rev: e.Rev, Travel: vecPair(e.Travel), Drop: e.Drop, Camera: (*floatTriple)(e.Camera)}
 	case EventCamera:
 		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera)}
+	case EventLanded:
+		d = &motionDetail{Rev: e.Rev}
 	case EventPointer:
 		if e.Pointer == "" {
 			return nil
@@ -1082,7 +1096,7 @@ func ReplyQuery(query Control, caps Caps) string {
 		caps = Merge(caps, Caps{V: v, Raw: encodeBody(&Caps{V: v})})
 	}
 	later := func(f string) bool {
-		return f == FeatureMotion || f == FeatureCells || f == FeatureZones || f == FeaturePadSwipe
+		return f == FeatureMotion || f == FeatureCells || f == FeatureParts || f == FeatureZones || f == FeaturePadSwipe
 	}
 	if versionBefore(v, "0.13") && slices.ContainsFunc(caps.Features, later) {
 		had := slices.DeleteFunc(slices.Clone(caps.Features), later)

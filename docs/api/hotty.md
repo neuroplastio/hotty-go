@@ -59,6 +59,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func Hit(surface string, c, r int, opts ...ReplyOption) string`](#Hit)
 - [`func KeyText(key string) (text string, ok bool)`](#KeyText)
 - [`func Light(c Caps) bool`](#Light)
+- [`func Live(stage, view string, opts ...ReplyOption) string`](#Live)
 - [`func Lookup(c Control, k string) (string, bool)`](#Lookup)
 - [`func Menu(tree *MenuTree, opts ...ReplyOption) string`](#Menu)
 - [`func MenuHide(opts ...ReplyOption) string`](#MenuHide)
@@ -66,6 +67,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func MenuShowOf(m Message) ([]string, error)`](#MenuShowOf)
 - [`func MorphTo(surface, target, html string, opts ...ReplyOption) string`](#MorphTo)
 - [`func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string`](#Motion)
+- [`func MotionAt(surface string, x, y, cols, rows, z int, plan MotionPlan, opts ...ReplyOption) string`](#MotionAt)
 - [`func MotionBody(surface string, cols, rows int, body []byte, opts ...ReplyOption) string`](#MotionBody)
 - [`func MotionHome(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption) string`](#MotionHome)
 - [`func ParseKey(name string) (canonical string, ok bool)`](#ParseKey)
@@ -84,6 +86,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
 - [`func Reveal(surface, target, where string, opts ...ReplyOption) string`](#Reveal)
 - [`func Sanitize(v string) string`](#Sanitize)
 - [`func ScrollBy(surface, target string, action Action, opts ...ReplyOption) string`](#ScrollBy)
+- [`func Scrub(stage, route string, to ScrubTo, opts ...ReplyOption) string`](#Scrub)
 - [`func SetAttr(surface, target, name, value string, opts ...ReplyOption) string`](#SetAttr)
 - [`func SetField(surface, target string, change FieldChange, opts ...ReplyOption) string`](#SetField)
 - [`func SetText(surface, target, text string, opts ...ReplyOption) string`](#SetText)
@@ -143,6 +146,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func Plain() DocOption`](#Plain)
   - [`func Scroll(axes Axes) DocOption`](#Scroll)
 - [`type Drag`](#Drag)
+- [`type Ease`](#Ease)
 - [`type EditOption`](#EditOption)
   - [`func Pace() EditOption`](#Pace)
 - [`type Error`](#Error)
@@ -216,6 +220,8 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *Op) DecodeMsg(dc *msgp.Reader) (err error)`](#Op.DecodeMsg)
   - [`func (z *Op) EncodeMsg(en *msgp.Writer) (err error)`](#Op.EncodeMsg)
   - [`func (z *Op) Msgsize() (s int)`](#Op.Msgsize)
+- [`type Part`](#Part)
+- [`type Pin`](#Pin)
 - [`type Placement`](#Placement)
   - [`func PlacementOf(m Message) (Placement, error)`](#PlacementOf)
 - [`type Platform`](#Platform)
@@ -244,6 +250,8 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (s *Scanner) Flush() []Segment`](#Scanner.Flush)
   - [`func (s *Scanner) Holding() []byte`](#Scanner.Holding)
   - [`func (s *Scanner) InSequence() bool`](#Scanner.InSequence)
+- [`type ScrubTo`](#ScrubTo)
+  - [`func ScrubOf(m Message) (route string, to ScrubTo, err error)`](#ScrubOf)
 - [`type Segment`](#Segment)
 - [`type SegmentKind`](#SegmentKind)
   - [`func (k SegmentKind) String() string`](#SegmentKind.String)
@@ -259,6 +267,7 @@ A surface name is 1 to 64 of A–Z, a–z, 0–9, '\_' and '-' (SurfaceName make
   - [`func (z *TouchArea) Msgsize() (s int)`](#TouchArea.Msgsize)
 - [`type Vec2`](#Vec2)
 - [`type View`](#View)
+- [`type ViewStart`](#ViewStart)
 - [`type Wheel`](#Wheel)
 - [`type Window`](#Window)
 - [`type Zone`](#Zone)
@@ -325,7 +334,7 @@ const (
 
 The modifier keys held during a click, a press or a drag, as the bits of Event.Mods (SPEC §9).
 
-<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a><a id="FeatureMotion"></a><a id="FeatureCells"></a><a id="FeatureZones"></a><a id="FeaturePadSwipe"></a>
+<a id="FeaturePassthrough"></a><a id="FeatureHover"></a><a id="FeatureCount"></a><a id="FeatureMenu"></a><a id="FeatureBackdrop"></a><a id="FeatureFeedback"></a><a id="FeatureMotion"></a><a id="FeatureParts"></a><a id="FeatureCells"></a><a id="FeatureZones"></a><a id="FeaturePadSwipe"></a>
 
 ```go
 const (
@@ -336,6 +345,7 @@ const (
 	FeatureBackdrop    = "backdrop"    // it draws a placement with b=1 under the cells (Placement.Backdrop, SPEC §5.2)
 	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say, and in 0.13 data-pan-gain (SPEC §9.11)
 	FeatureMotion      = "motion"      // it moves the views of a stage itself, as a plan says; 0.13 (Motion, SPEC §5.6)
+	FeatureParts       = "parts"       // a stage moves parts of the cells and of placed surfaces, anywhere on the screen, with FeatureCells (Part, SPEC §9.14); optional in 0.13
 	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
 	FeatureZones       = "zones"       // it takes swipes, gestures and modified wheels in areas of the cells (Zones, SPEC §9.13); optional in 0.13
 	FeaturePadSwipe    = "padswipe"    // with FeatureZones, a touchpad's direct scrolling, start to end, swipes too (SPEC §9.13)
@@ -344,7 +354,7 @@ const (
 
 The optional features a host may have (SPEC §4), as its capabilities list them (HasFeature).
 
-<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventSwipeStart"></a><a id="EventSwipe"></a><a id="EventSwipeEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a><a id="EventMotion"></a><a id="EventCamera"></a>
+<a id="EventContextMenu"></a><a id="EventAuxClick"></a><a id="EventClick"></a><a id="EventChange"></a><a id="EventInput"></a><a id="EventCaret"></a><a id="EventSubmit"></a><a id="EventPress"></a><a id="EventFocus"></a><a id="EventBlur"></a><a id="EventFit"></a><a id="EventHover"></a><a id="EventMove"></a><a id="EventView"></a><a id="EventCommand"></a><a id="EventCaps"></a><a id="EventPointer"></a><a id="EventDragStart"></a><a id="EventDrag"></a><a id="EventDragEnd"></a><a id="EventGestureStart"></a><a id="EventGesture"></a><a id="EventGestureEnd"></a><a id="EventSwipeStart"></a><a id="EventSwipe"></a><a id="EventSwipeEnd"></a><a id="EventWheel"></a><a id="EventWheelEnd"></a><a id="EventCoastCancel"></a><a id="EventAim"></a><a id="EventMotion"></a><a id="EventCamera"></a><a id="EventLanded"></a>
 
 ```go
 const (
@@ -422,6 +432,13 @@ const (
 	// Camera (SPEC §9.12), now and then while it moves and once it rests:
 	// Event.Camera is where it is. The program sends nothing back.
 	EventCamera = "camera"
+
+	// EventLanded is a move of a stage that is over: to a plan that uses
+	// what FeatureParts adds or that comes after a Scrub, or a Scrub with MS.
+	// Event.Rev is the plan's. None comes for a move that another plan or
+	// scrub cut short, nor for one of no time. The program sends nothing
+	// back.
+	EventLanded = "landed"
 )
 ```
 
@@ -770,6 +787,14 @@ func Light(c Caps) bool
 
 Light reports whether the terminal's colour scheme is light.
 
+## <a id="Live"></a>func Live
+
+```go
+func Live(stage, view string, opts ...ReplyOption) string
+```
+
+Live says that what the view of a stage's last plan shows live is ready (a=live); an empty view is all of them. From then on the view shows it and not its picture, in the middle of the move too. A program sends it only where the host's features have FeatureParts. It is answered on error.
+
 ## <a id="Lookup"></a>func Lookup
 
 ```go
@@ -825,6 +850,14 @@ func Motion(surface string, cols, rows int, plan MotionPlan, opts ...ReplyOption
 ```
 
 Motion places a stage at the cursor with a plan, or gives a placed one its next (motion=1, SPEC §5.6): a surface of a fixed size whose sources the host composites, moves and hits by itself, as the plan says. It leaves the cursor where it was. The stage is a document the program sent (Doc), and its sources (Source) and cells surface (Cells) are there before the plan that names them. A program sends it only where the host's features have FeatureMotion. It is answered on error: EINVAL for a plan the host does not take, which leaves the one before it in place.
+
+## <a id="MotionAt"></a>func MotionAt
+
+```go
+func MotionAt(surface string, x, y, cols, rows, z int, plan MotionPlan, opts ...ReplyOption) string
+```
+
+MotionAt is Motion for a stage of cols by rows cells with its top left corner at cell (x, y), counted from 0 at the screen's top left, as PlaceAt has it: a work area of the screen, whose cells and surfaces outside stay live. z is the stage's (Placement.Z): the surfaces its views name in Held have a smaller one. It needs FeatureParts.
 
 ## <a id="MotionBody"></a>func MotionBody
 
@@ -969,6 +1002,14 @@ func ScrollBy(surface, target string, action Action, opts ...ReplyOption) string
 ```
 
 ScrollBy scrolls a surface as a key bound to action would, from the target outward (empty: the root), by one of the host's steps (SPEC §6.1). A count is as many OpScroll ops in one Delta. It moves no focus.
+
+## <a id="Scrub"></a>func Scrub
+
+```go
+func Scrub(stage, route string, to ScrubTo, opts ...ReplyOption) string
+```
+
+Scrub moves a route of a stage's plan to a point of its progress (a=scrub), for a program that follows a drag itself. The newest one is what the next frame shows. No event answers it. To take the action, the program sends the next plan with the route as its Ack, which finishes the move from where it is; to give it up, a Scrub to 0. A program sends it only where the host's features have FeatureParts. It is answered on error.
 
 ## <a id="SetAttr"></a>func SetAttr
 
@@ -1673,6 +1714,14 @@ type Drag struct {
 
 Drag is where a drag's pointer is (SPEC §9.1); the modifier keys held are the event's Mods.
 
+## <a id="Ease"></a>type Ease
+
+```go
+type Ease struct{ X1, Y1, X2, Y2 float64 }
+```
+
+Ease is a curve as CSS's cubic-bezier(X1, Y1, X2, Y2): an X is from 0 to 1, and a Y from -1 to 2.
+
 ## <a id="EditOption"></a>type EditOption
 
 ```go
@@ -2363,6 +2412,14 @@ type MotionPlan struct {
 	// Shift is how far the views that only one of the two poses has travel
 	// as the host animates to this plan.
 	Shift Vec2
+	// Ease is the curve of MS; nil for the host's. It and the fields below
+	// need FeatureParts.
+	Ease *Ease
+	// Via is a pose the move runs to before it lands in Views, which then
+	// begin where it ends: it gives a view that leaves an end of its own.
+	// Its Distance and Threshold mean nothing. Unlike a route it may show
+	// Cells and Held, with a Part, at any R, Clip and Alpha.
+	Via *MotionRoute
 }
 ```
 
@@ -2410,7 +2467,8 @@ type MotionView struct {
 	// view that shows none, such as a region that is only hit.
 	Src string
 	// Cells is the cells surface it shows live (Cells), at most one in a
-	// plan and none in a route; empty for none. It takes its rectangle from
+	// plan and none in a route; empty for none. With FeatureParts several
+	// views of a plan show it, each with a Part. It takes its rectangle from
 	// the surface's placement, and neither World, Scroll, Clip nor an Alpha
 	// but 1. Src beside it is what a prepared pose, which shows no cells,
 	// has in its place.
@@ -2431,6 +2489,24 @@ type MotionView struct {
 	// Hit is what the user can do on the view; nil for a view the pointer
 	// goes through, to the one below.
 	Hit *MotionHit
+
+	// Held is a placed surface with a document that the view shows live, as
+	// Cells is one of cells and in its place: under the stage, and in a plan
+	// that shows cells. Not in a route.
+	Held string
+	// Part is what of Cells or Held it shows; nil for all.
+	Part *Part
+	// Pin keeps what it shows at its own size while the view changes its.
+	Pin Pin
+	// When is the part of the move's progress, after Ease, in which the view
+	// goes to its place here, from When[0] to When[1]; nil is {0, 1}.
+	When *[2]float64
+	// From is where it starts if the pose the move leaves lacks it; nil has
+	// it travel by the Shift of the plan or the route.
+	From *ViewStart
+	// Fill is the colour around what a pinned view shows, as #rrggbb. Empty
+	// is the terminal's background with Cells, and nothing with Held.
+	Fill string
 }
 ```
 
@@ -2618,6 +2694,36 @@ func (z *Op) Msgsize() (s int)
 ```
 
 Msgsize returns an upper bound estimate of the number of bytes occupied by the serialized message
+
+## <a id="Part"></a>type Part
+
+```go
+type Part struct{ Col, Row, Cols, Rows int }
+```
+
+Part is a rectangle of a placed surface in cells: its left column and top row, counted from the surface's top left, and its columns and rows.
+
+## <a id="Pin"></a>type Pin
+
+```go
+type Pin string
+```
+
+Pin is the corner of a view that what it shows stays on, at its own size: a pane's text starts at its left and stands on its top or its bottom.
+
+<a id="Stretched"></a><a id="PinTopLeft"></a><a id="PinBottomLeft"></a>
+
+```go
+const (
+	// Stretched fits what a view shows to the view's size.
+	Stretched Pin = ""
+	// PinTopLeft keeps the top left corner in place.
+	PinTopLeft Pin = "tl"
+	// PinBottomLeft keeps the bottom left corner in place, where a shell's
+	// prompt is.
+	PinBottomLeft Pin = "bl"
+)
+```
 
 ## <a id="Placement"></a>type Placement
 
@@ -3014,6 +3120,31 @@ func (s *Scanner) InSequence() bool
 
 InSequence reports whether a hotty sequence is in progress, or one too long is being dropped: the next Feed goes on with it, and Flush would drop it. Otherwise what Holding returns is the start of a segment, which a program reading keys may flush after a moment, as typing (an ESC, then ], is Alt+]).
 
+## <a id="ScrubTo"></a>type ScrubTo
+
+```go
+type ScrubTo struct {
+	// At is the progress to go to, from 0, the plan's own pose, to 1, the
+	// route's.
+	At float64
+	// MS is how long to take from where the route is now, in milliseconds,
+	// to MotionMSMax; 0 for at once.
+	MS int
+	// Ease is the curve of MS; nil for the host's.
+	Ease *Ease
+}
+```
+
+ScrubTo is where Scrub puts a route.
+
+### <a id="ScrubOf"></a>func ScrubOf
+
+```go
+func ScrubOf(m Message) (route string, to ScrubTo, err error)
+```
+
+ScrubOf reads a scrub command, as a host or a relay does. What a host refuses in it, but for a route the stage lacks, is an \*Error with Code EINVAL.
+
 ## <a id="Segment"></a>type Segment
 
 ```go
@@ -3177,6 +3308,17 @@ type View struct {
 ```
 
 View is what a view event reports (SPEC §9.5): every element with data-on~=view and an id that is in view, not only what changed.
+
+## <a id="ViewStart"></a>type ViewStart
+
+```go
+type ViewStart struct {
+	R, Clip *Rect
+	Alpha   *float64
+}
+```
+
+ViewStart is where a view that arrives starts, each as in its place if it is nil.
 
 ## <a id="Wheel"></a>type Wheel
 

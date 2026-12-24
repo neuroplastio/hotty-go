@@ -2,6 +2,7 @@ package hottytest
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,5 +265,75 @@ func TestStagesNeed013(t *testing.T) {
 	query(h, "0.12")
 	if h.Surface("scene").Plan() != nil {
 		t.Error("a 0.12 session has a stage")
+	}
+}
+
+// A stage in a work area shows parts of the cells and of a surface under it,
+// and the program moves its routes and hears that a move has landed.
+func TestStageParts(t *testing.T) {
+	h := New(t, Lenient())
+	h.Change(func(c *hotty.Caps) { c.Features = append(slices.Clone(c.Features), hotty.FeatureParts) })
+	query(h, "0.11,0.12,0.13")
+	send(h, "\x1b[?1049h", hotty.Doc("scene", ""), hotty.Doc("head", "<p>head</p>"), hotty.Cells("grid"),
+		hotty.PlaceAt("grid", 10, 1, hotty.Placement{Cols: 40, Rows: 10}),
+		hotty.PlaceAt("head", 10, 1, hotty.Placement{Cols: 40, Rows: 2, Z: 1}))
+	sent(h)
+	plan := func(rev int) hotty.MotionPlan {
+		return hotty.MotionPlan{Rev: rev, Views: []hotty.MotionView{
+			{ID: "left", Cells: "grid", Part: &hotty.Part{Row: 2, Cols: 20, Rows: 8}},
+			{ID: "right", Cells: "grid", Part: &hotty.Part{Col: 20, Row: 2, Cols: 20, Rows: 8}},
+			{ID: "head", Held: "head"},
+		}, Routes: map[string]hotty.MotionRoute{"go": {}}}
+	}
+	ok := func(what string) {
+		t.Helper()
+		if out := strings.Join(sent(h), "\n"); strings.Contains(out, "err ") {
+			t.Fatalf("%s: %q", what, out)
+		}
+	}
+	send(h, hotty.MotionAt("scene", 10, 1, 40, 10, 5, plan(1)))
+	ok("the plan")
+	if got := h.Composed("scene"); got != "left: [grid 0,2 20x8]\nright: [grid 20,2 20x8]\nhead: [head]\n" {
+		t.Errorf("composed %q", got)
+	}
+	css := h.caps.CellCSS
+	if r := h.Surface("scene").Plan().Views[1].R; *r != (hotty.Rect{X: 20 * css.W, Y: 2 * css.H, W: 20 * css.W, H: 8 * css.H}) {
+		t.Errorf("a part is at %+v", r)
+	}
+	send(h, hotty.Scrub("scene", "go", hotty.ScrubTo{At: 0.4}))
+	ok("the scrub")
+	if route, to := h.Surface("scene").Scrubbed(); route != "go" || to.At != 0.4 {
+		t.Errorf("scrubbed %q %+v", route, to)
+	}
+	if err := h.StageLanded("scene"); !errors.Is(err, ErrNoAction) {
+		t.Errorf("a step of a hand landed: %v", err)
+	}
+	for _, m := range [][2]string{
+		{"home", hotty.Scrub("scene", "go", hotty.ScrubTo{MS: 100})},
+		{"the plan", hotty.MotionAt("scene", 10, 1, 40, 10, 5, plan(2))},
+	} {
+		what := m[0]
+		send(h, m[1])
+		ok(what)
+		if err := h.StageLanded("scene"); err != nil {
+			t.Errorf("%s: %v", what, err)
+		}
+		if out := strings.Join(sent(h), "\n"); !strings.HasPrefix(out, "ev landed") {
+			t.Errorf("%s landed: %q", what, out)
+		}
+		if err := h.StageLanded("scene"); !errors.Is(err, ErrNoAction) {
+			t.Errorf("%s landed twice: %v", what, err)
+		}
+	}
+	for name, bad := range map[string]string{
+		"under its surface": hotty.MotionAt("scene", 10, 1, 40, 10, 1, plan(3)),
+		"off the cells":     hotty.MotionAt("scene", 11, 1, 40, 10, 5, plan(3)),
+		"off the screen":    hotty.MotionAt("scene", 60, 1, 40, 10, 5, hotty.MotionPlan{Rev: 3}),
+		"no route":          hotty.Scrub("scene", "gone", hotty.ScrubTo{}),
+	} {
+		send(h, bad)
+		if out := strings.Join(sent(h), "\n"); !strings.HasPrefix(out, "err ") {
+			t.Errorf("%s: %q", name, out)
+		}
 	}
 }

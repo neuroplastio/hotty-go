@@ -91,6 +91,7 @@ const (
 	FeatureBackdrop    = "backdrop"    // it draws a placement with b=1 under the cells (Placement.Backdrop, SPEC §5.2)
 	FeatureFeedback    = "feedback"    // it moves what is dragged, pinched or wheeled itself, as data-release, data-wheel, data-ink, data-zoom and data-view-margin say, and in 0.13 data-pan-gain (SPEC §9.11)
 	FeatureMotion      = "motion"      // it moves the views of a stage itself, as a plan says; 0.13 (Motion, SPEC §5.6)
+	FeatureParts       = "parts"       // a stage moves parts of the cells and of placed surfaces, anywhere on the screen, with FeatureCells (Part, SPEC §9.14); optional in 0.13
 	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
 	FeatureZones       = "zones"       // it takes swipes, gestures and modified wheels in areas of the cells (Zones, SPEC §9.13); optional in 0.13
 	FeaturePadSwipe    = "padswipe"    // with FeatureZones, a touchpad's direct scrolling, start to end, swipes too (SPEC §9.13)

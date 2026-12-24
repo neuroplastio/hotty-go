@@ -114,6 +114,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (h *Host) Shown() []hotty.MenuItem`](#Host.Shown)
   - [`func (h *Host) StageCamera(stage string, c hotty.Camera) error`](#Host.StageCamera)
   - [`func (h *Host) StageDrag(stage, view string, travel hotty.Vec2, onto string) (action string, err error)`](#Host.StageDrag)
+  - [`func (h *Host) StageLanded(stage string) error`](#Host.StageLanded)
   - [`func (h *Host) StageReveal(stage string) error`](#Host.StageReveal)
   - [`func (h *Host) StageTap(stage, view string) error`](#Host.StageTap)
   - [`func (h *Host) Submit(surface, id string) error`](#Host.Submit)
@@ -164,6 +165,7 @@ Unless Lenient, a program that breaks the protocol fails the test: a malformed c
   - [`func (s *Surface) Plan() *hotty.MotionPlan`](#Surface.Plan)
   - [`func (s *Surface) Press() bool`](#Surface.Press)
   - [`func (s *Surface) Rev(id string) (rev int, ok bool)`](#Surface.Rev)
+  - [`func (s *Surface) Scrubbed() (route string, to hotty.ScrubTo)`](#Surface.Scrubbed)
   - [`func (s *Surface) Selection(id string) (anchor, caret int, ok bool)`](#Surface.Selection)
   - [`func (s *Surface) Stage() string`](#Surface.Stage)
   - [`func (s *Surface) Text() string`](#Surface.Text)
@@ -827,6 +829,14 @@ func (h *Host) StageDrag(stage, view string, travel hotty.Vec2, onto string) (ac
 
 StageDrag drags a view of a stage's plan by travel, in CSS pixels, with the mouse, and lets it go over the view onto ("" for none), and reports the action taken (SPEC §5.6): the program hears EventMotion with it. It is "", with no event, for a drag let go short of its route's Threshold, which the host takes back by itself. The way the drag goes is that of the longer of travel's two. A stage whose plan has a Camera pans instead, and the program hears EventCamera.
 
+### <a id="Host.StageLanded"></a>func (*Host) StageLanded
+
+```go
+func (h *Host) StageLanded(stage string) error
+```
+
+StageLanded has a stage's move land (SPEC §9.14): the program hears EventLanded, once for a plan that uses FeatureParts or comes after a scrub, or for a scrub with MS. ErrNoAction, and no event, where the last of them moved nothing, or it has heard it.
+
 ### <a id="Host.StageReveal"></a>func (*Host) StageReveal
 
 ```go
@@ -1231,6 +1241,14 @@ func (s *Surface) Rev(id string) (rev int, ok bool)
 ```
 
 Rev is a control's revision (SPEC §6.4): 0 when it entered the document, one more for each change the user made to its value or its checked; a radio button's is its group's. ok is false when there is no element with the id, or it is not a control a=field takes.
+
+### <a id="Surface.Scrubbed"></a>func (*Surface) Scrubbed
+
+```go
+func (s *Surface) Scrubbed() (route string, to hotty.ScrubTo)
+```
+
+Scrubbed is the route that the program has moved the stage along since its last plan (hotty.Scrub), and where to: "" for none, or one back at 0.
 
 ### <a id="Surface.Selection"></a>func (*Surface) Selection
 

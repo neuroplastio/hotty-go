@@ -839,8 +839,8 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 	}
 	switch a {
 	case "doc", "place", "hide", "delta", "del", "detach", "focus", "blur", "field", "hit", "ready":
-	case "cells":
-		if h.stages(hotty.FeatureCells) {
+	case "cells", "scrub", "live":
+		if h.stages(hotty.FeatureCells) && (a == "cells" || h.hears(hotty.FeatureParts)) {
 			break
 		}
 		fallthrough
@@ -943,6 +943,13 @@ func (h *Host) do(a string, m hotty.Message) (code, detail string, extra hotty.C
 			h.blur(s)
 		}
 		s.placed = false
+	case "scrub":
+		code, detail = h.scrubStage(s, m)
+		return code, detail, nil
+	case "live":
+		if s.plan == nil || !h.stages(hotty.FeatureParts) {
+			return hotty.EINVAL, name + " is no stage", nil
+		}
 	case "delta":
 		// The whole body is checked before any op applies; a missing
 		// target fails its op alone, and the ops after it still apply.
@@ -2409,7 +2416,7 @@ func (h *Host) tellCaps() {
 	was, now := h.heard, h.caps
 	if h.version != hotty.Version {
 		later := func(f string) bool {
-			return f == hotty.FeatureMotion || f == hotty.FeatureCells || f == hotty.FeatureZones || f == hotty.FeaturePadSwipe
+			return f == hotty.FeatureMotion || f == hotty.FeatureCells || f == hotty.FeatureParts || f == hotty.FeatureZones || f == hotty.FeaturePadSwipe
 		}
 		now.Features = slices.DeleteFunc(slices.Clone(now.Features), later)
 		was.Features = slices.DeleteFunc(slices.Clone(was.Features), later)

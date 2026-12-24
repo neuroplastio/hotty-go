@@ -47,7 +47,10 @@ type Surface struct {
 	stageGen int               // the generation of the stage's document the source belongs to
 	plan     *hotty.MotionPlan // a stage's plan
 	camera   hotty.Camera      // a stage's camera, as the user left it
-	taking   string            // the action the stage took and the program has not answered
+	route    string            // the route the program has moved (a=scrub), and where to
+	scrubbed hotty.ScrubTo
+	moves    bool   // it owes the program EventLanded (StageLanded)
+	taking   string // the action the stage took and the program has not answered
 }
 
 func newSurface(mu *sync.Mutex, name, markup string, created int) *Surface {
