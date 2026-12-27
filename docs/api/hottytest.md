@@ -819,7 +819,7 @@ Shown is the level of the menu that the host shows (a=menu:show=1, SPEC §10.7):
 func (h *Host) StageCamera(stage string, c hotty.Camera) error
 ```
 
-StageCamera pans and zooms a stage whose plan has a Camera to c, kept within hotty.CameraMin and CameraMax (SPEC §5.6): the program hears EventCamera.
+StageCamera pans and zooms a stage whose plan has a Camera to c, kept within hotty.CameraMin and CameraMax (SPEC §5.6): the program hears one EventCamera, its last, with the camera let go and at rest.
 
 ### <a id="Host.StageDrag"></a>func (*Host) StageDrag
 

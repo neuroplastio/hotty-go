@@ -228,6 +228,7 @@ func TestMotionEvents(t *testing.T) {
 		{Surface: "scene", Kind: EventMotion, Target: "sort", Rev: 3, Travel: &Vec2{0, 40}, Drop: "b", Camera: &Camera{10, 2, 0.5}},
 		{Surface: "scene", Kind: EventLanded, Rev: 4},
 		{Surface: "scene", Kind: EventCamera, Rev: 4, Camera: &Camera{-3.5, 8, 0.035}},
+		{Surface: "scene", Kind: EventCamera, Rev: 4, Camera: &Camera{-3.5, 8, 0.035}, Phase: PhaseHeld},
 	} {
 		got, ok := EventOf(decodeOne(t, EncodeEvent(e)))
 		got.Detail = nil
@@ -247,6 +248,15 @@ func TestMotionEvents(t *testing.T) {
 	}
 	if e := ev("camera", `{"rev":2,"camera":[1.0,2.0,0.5],"travel":[0.0,0.0],"drop":""}`); e.Rev != 2 || e.Travel != nil || *e.Camera != (Camera{1, 2, 0.5}) {
 		t.Errorf("a camera: %+v", e)
+	}
+	if e := ev("camera", `{"rev":2,"camera":[1.0,2.0,0.5],"phase":"later"}`); e.Phase != "later" {
+		t.Errorf("a camera in a later phase: %+v", e)
+	}
+	if e := ev("camera", `{"rev":2,"camera":[1.0,2.0,0.5],"phase":1}`); e.Rev != 0 || e.Camera != nil || e.Phase != "" {
+		t.Errorf("a phase of an int: %+v", e)
+	}
+	if e := ev("motion", `{"rev":2,"phase":"held"}`); e.Rev != 2 || e.Phase != "" {
+		t.Errorf("a motion with a phase: %+v", e)
 	}
 }
 

@@ -156,7 +156,7 @@ func TestStageCamera(t *testing.T) {
 	if err := h.StageTap("scene", "card"); err != nil {
 		t.Error(err)
 	}
-	expect(t, sent(h), `ev camera t= {"camera":[-5,4,1],"rev":1}`, `ev camera t= {"camera":[1,2,1.5],"rev":1}`,
+	expect(t, sent(h), `ev camera t= {"camera":[-5,4,1],"phase":"rest","rev":1}`, `ev camera t= {"camera":[1,2,1.5],"phase":"rest","rev":1}`,
 		`ev motion t=open {"camera":[1,2,1.5],"rev":1,"travel":[0,0]}`)
 }
 

@@ -387,7 +387,7 @@ func (h *Host) StageReveal(stage string) error {
 
 // StageCamera pans and zooms a stage whose plan has a Camera to c, kept
 // within hotty.CameraMin and CameraMax (SPEC §5.6): the program hears
-// EventCamera.
+// one EventCamera, its last, with the camera let go and at rest.
 func (h *Host) StageCamera(stage string, c hotty.Camera) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -419,7 +419,7 @@ func (h *Host) stageNow(stage string) (*Surface, error) {
 func (h *Host) moveCamera(s *Surface, c hotty.Camera) {
 	c.K = min(max(c.K, hotty.CameraMin), hotty.CameraMax)
 	s.camera = c
-	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Kind: hotty.EventCamera, Rev: s.plan.Rev, Camera: &c}))
+	h.send(hotty.EncodeEvent(hotty.Event{Surface: s.name, Kind: hotty.EventCamera, Rev: s.plan.Rev, Camera: &c, Phase: hotty.PhaseRest}))
 }
 
 // Composed is the text a stage shows at rest, for a test: its plan's views

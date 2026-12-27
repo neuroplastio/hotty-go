@@ -84,7 +84,11 @@ const (
 
 	// EventCamera is the user panning or zooming a stage whose plan has a
 	// Camera (SPEC §9.12), now and then while it moves and once it rests:
-	// Event.Camera is where it is. The program sends nothing back.
+	// Event.Camera is where it is, and Event.Phase whether the user still
+	// holds it. The program need not answer. A plan it does answer with,
+	// such as its world drawn again for another scale, can end what the
+	// user does with the camera: send it at PhaseRest, and by a pause in
+	// the events where Phase is empty.
 	EventCamera = "camera"
 
 	// EventLanded is a move of a stage that is over: to a plan that uses
@@ -102,6 +106,13 @@ const (
 	PointerMouse = "mouse"
 	PointerPen   = "pen"
 	PointerTouch = "touch"
+)
+
+// What has a stage's camera (SPEC §9.12), in Event.Phase of an EventCamera.
+const (
+	PhaseHeld  = "held"  // a finger, a button or a touchpad's direct scroll or pinch
+	PhaseCoast = "coast" // let go, and moving on by itself
+	PhaseRest  = "rest"  // neither
 )
 
 // PointerKind is the kind of pointer a program takes pointer as (SPEC §9):
@@ -241,6 +252,11 @@ type Event struct {
 	// Camera is the stage's camera at a motion or a camera, {0, 0, 1} for
 	// a plan with none; nil when the detail has none.
 	Camera *Camera
+	// Phase is what has the stage's camera, at a camera: PhaseHeld,
+	// PhaseCoast or PhaseRest, or a later value as it came (SPEC §9.12).
+	// Empty when absent: from a host from before it, and for a wheel whose
+	// stop the host can't tell.
+	Phase string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press
@@ -592,7 +608,7 @@ func readDetail(e *Event) {
 	case EventCamera:
 		var d motionDetail
 		if decodeBody(b, &d) {
-			e.Rev, e.Camera = d.Rev, (*Camera)(d.Camera)
+			e.Rev, e.Camera, e.Phase = d.Rev, (*Camera)(d.Camera), d.Phase
 		}
 	case EventLanded:
 		var d motionDetail
@@ -907,7 +923,7 @@ func detailOf(e Event, version string) []byte {
 	case EventMotion:
 		d = &motionDetail{Rev: e.Rev, Travel: vecPair(e.Travel), Drop: e.Drop, Camera: (*floatTriple)(e.Camera)}
 	case EventCamera:
-		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera)}
+		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera), Phase: e.Phase}
 	case EventLanded:
 		d = &motionDetail{Rev: e.Rev}
 	case EventPointer:

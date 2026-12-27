@@ -708,6 +708,7 @@ func eventView(e Event) map[string]any {
 		view["camera"] = []float64{c.X, c.Y, c.K}
 	}
 	view["drop"] = e.Drop
+	view["phase"] = e.Phase
 	view["to"] = e.To
 	return view
 }

@@ -430,7 +430,11 @@ const (
 
 	// EventCamera is the user panning or zooming a stage whose plan has a
 	// Camera (SPEC §9.12), now and then while it moves and once it rests:
-	// Event.Camera is where it is. The program sends nothing back.
+	// Event.Camera is where it is, and Event.Phase whether the user still
+	// holds it. The program need not answer. A plan it does answer with,
+	// such as its world drawn again for another scale, can end what the
+	// user does with the camera: send it at PhaseRest, and by a pause in
+	// the events where Phase is empty.
 	EventCamera = "camera"
 
 	// EventLanded is a move of a stage that is over: to a plan that uses
@@ -455,6 +459,18 @@ const (
 ```
 
 The kinds of pointer, as Pointer Events name them (SPEC §9), in Event.Pointer. A touchpad is PointerMouse. A program takes a kind it does not know, a later version's, as PointerMouse: PointerKind.
+
+<a id="PhaseHeld"></a><a id="PhaseCoast"></a><a id="PhaseRest"></a>
+
+```go
+const (
+	PhaseHeld  = "held"  // a finger, a button or a touchpad's direct scroll or pinch
+	PhaseCoast = "coast" // let go, and moving on by itself
+	PhaseRest  = "rest"  // neither
+)
+```
+
+What has a stage's camera (SPEC §9.12), in Event.Phase of an EventCamera.
 
 <a id="ButtonPrimary"></a><a id="ButtonMiddle"></a><a id="ButtonSecondary"></a><a id="ButtonBack"></a><a id="ButtonForward"></a>
 
@@ -1881,6 +1897,11 @@ type Event struct {
 	// Camera is the stage's camera at a motion or a camera, {0, 0, 1} for
 	// a plan with none; nil when the detail has none.
 	Camera *Camera
+	// Phase is what has the stage's camera, at a camera: PhaseHeld,
+	// PhaseCoast or PhaseRest, or a later value as it came (SPEC §9.12).
+	// Empty when absent: from a host from before it, and for a wheel whose
+	// stop the host can't tell.
+	Phase string
 	// Area is the element's cells for click, press, contextmenu and auxclick.
 	Area *Area
 	// Button is the DOM button number on auxclick, dragstart, or a press

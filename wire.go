@@ -364,12 +364,13 @@ type wheelEndDetail struct {
 
 // motionDetail is a motion's and a camera's: the plan's revision, and the
 // camera as the gesture left it; a motion also has how far it went, and
-// what a picked up view was let go on.
+// what a picked up view was let go on, and a camera what has it.
 type motionDetail struct {
 	Rev    int          `msg:"rev"`
 	Travel *floatPair   `msg:"travel,omitempty"`
 	Drop   string       `msg:"drop,omitempty"`
 	Camera *floatTriple `msg:"camera,omitempty"`
+	Phase  string       `msg:"phase,omitempty"`
 }
 
 type pointerDetail struct {
