@@ -193,7 +193,9 @@ type Event struct {
 	// the lift ended: a gesture, a hide, a new document, a lost pointer
 	// (SPEC §9.1). A whiteboard drops the stroke such a drag drew. A
 	// zone's swipeend and gestureend have it too, for a sequence cancelled
-	// (SPEC §9.13): a program acts on no end that is cut.
+	// (SPEC §9.13), and so has a camera at PhaseRest whose input was
+	// cancelled, not let go (SPEC §9.12): a program acts on no end that is
+	// cut.
 	Cut bool
 	// Link is a link's in a click or auxclick.
 	Link *Link
@@ -608,7 +610,7 @@ func readDetail(e *Event) {
 	case EventCamera:
 		var d motionDetail
 		if decodeBody(b, &d) {
-			e.Rev, e.Camera, e.Phase = d.Rev, (*Camera)(d.Camera), d.Phase
+			e.Rev, e.Camera, e.Phase, e.Cut = d.Rev, (*Camera)(d.Camera), d.Phase, d.Cut
 		}
 	case EventLanded:
 		var d motionDetail
@@ -923,7 +925,7 @@ func detailOf(e Event, version string) []byte {
 	case EventMotion:
 		d = &motionDetail{Rev: e.Rev, Travel: vecPair(e.Travel), Drop: e.Drop, Camera: (*floatTriple)(e.Camera)}
 	case EventCamera:
-		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera), Phase: e.Phase}
+		d = &motionDetail{Rev: e.Rev, Camera: (*floatTriple)(e.Camera), Phase: e.Phase, Cut: e.Cut}
 	case EventLanded:
 		d = &motionDetail{Rev: e.Rev}
 	case EventPointer:

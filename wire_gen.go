@@ -7336,6 +7336,12 @@ func (z *motionDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 				err = msgp.WrapError(err, "Phase")
 				return
 			}
+		case "cut":
+			z.Cut, err = dc.ReadBool()
+			if err != nil {
+				err = msgp.WrapError(err, "Cut")
+				return
+			}
 		default:
 			err = dc.Skip()
 			if err != nil {
@@ -7350,8 +7356,8 @@ func (z *motionDetail) DecodeMsg(dc *msgp.Reader) (err error) {
 // EncodeMsg implements msgp.Encodable
 func (z *motionDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	// check for omitted fields
-	zb0001Len := uint32(5)
-	var zb0001Mask uint8 /* 5 bits */
+	zb0001Len := uint32(6)
+	var zb0001Mask uint8 /* 6 bits */
 	_ = zb0001Mask
 	if z.Travel == nil {
 		zb0001Len--
@@ -7368,6 +7374,10 @@ func (z *motionDetail) EncodeMsg(en *msgp.Writer) (err error) {
 	if z.Phase == "" {
 		zb0001Len--
 		zb0001Mask |= 0x10
+	}
+	if z.Cut == false {
+		zb0001Len--
+		zb0001Mask |= 0x20
 	}
 	// variable map header, size zb0001Len
 	err = en.Append(0x80 | uint8(zb0001Len))
@@ -7474,6 +7484,18 @@ func (z *motionDetail) EncodeMsg(en *msgp.Writer) (err error) {
 				return
 			}
 		}
+		if (zb0001Mask & 0x20) == 0 { // if not omitted
+			// write "cut"
+			err = en.Append(0xa3, 0x63, 0x75, 0x74)
+			if err != nil {
+				return
+			}
+			err = en.WriteBool(z.Cut)
+			if err != nil {
+				err = msgp.WrapError(err, "Cut")
+				return
+			}
+		}
 	}
 	return
 }
@@ -7492,7 +7514,7 @@ func (z *motionDetail) Msgsize() (s int) {
 	} else {
 		s += 1 + msgp.Float64Size + msgp.Float64Size + msgp.Float64Size
 	}
-	s += 6 + msgp.StringPrefixSize + len(z.Phase)
+	s += 6 + msgp.StringPrefixSize + len(z.Phase) + 4 + msgp.BoolSize
 	return
 }
 

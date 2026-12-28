@@ -371,6 +371,7 @@ type motionDetail struct {
 	Drop   string       `msg:"drop,omitempty"`
 	Camera *floatTriple `msg:"camera,omitempty"`
 	Phase  string       `msg:"phase,omitempty"`
+	Cut    bool         `msg:"cut,omitempty"`
 }
 
 type pointerDetail struct {
