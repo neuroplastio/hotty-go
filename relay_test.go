@@ -175,8 +175,18 @@ func TestMessagePlacement(t *testing.T) {
 			t.Errorf("%s: %+v %v, want Backdrop %v", ctl, p, err, backdrop)
 		}
 	}
+	// Only keep=1 keeps the keyboard: any other value is as none (SPEC
+	// §5.2).
+	for ctl, keep := range map[string]bool{
+		"a=place:s=card:c=40:keep=1": true, "a=place:s=card:c=40:pace=1:keep=1:C=1": true,
+		"a=place:s=card:c=40": false, "a=place:s=card:c=40:keep=0": false, "a=place:s=card:c=40:keep=yes": false, "a=place:s=card:c=40:keep=": false,
+	} {
+		if p, err := place(ctl); err != nil || p.KeepKeyboard != keep {
+			t.Errorf("%s: %+v %v, want KeepKeyboard %v", ctl, p, err, keep)
+		}
+	}
 	// What Place writes, PlacementOf reads.
-	want := Placement{Cols: 80, Rows: 24, Z: -3, Hover: Off, KeepCursor: true, Backdrop: true}
+	want := Placement{Cols: 80, Rows: 24, Z: -3, Hover: Off, KeepCursor: true, Backdrop: true, KeepKeyboard: true}
 	if p, err := PlacementOf(decodeOne(t, Place("bg", want))); err != nil || p != want {
 		t.Errorf("Place, then PlacementOf: %+v %v", p, err)
 	}

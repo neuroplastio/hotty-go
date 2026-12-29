@@ -95,6 +95,7 @@ const (
 	FeatureCells       = "cells"       // a stage can show the terminal's own cells, with FeatureMotion; 0.13 (Cells, SPEC §5.6)
 	FeatureZones       = "zones"       // it takes swipes, gestures and modified wheels in areas of the cells (Zones, SPEC §9.13); optional in 0.13
 	FeaturePadSwipe    = "padswipe"    // with FeatureZones, a touchpad's direct scrolling, start to end, swipes too (SPEC §9.13)
+	FeatureKeep        = "keep"        // a placement with keep=1 holds the keyboard through a finger's or a pen's press elsewhere, not a mouse's (Placement.KeepKeyboard, SPEC §5.2, §10.1); optional in 0.13
 )
 
 // Flag is a surface's p, f or v (SPEC §5.2): absent, On or Off. The zero

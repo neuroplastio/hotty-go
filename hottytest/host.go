@@ -2416,7 +2416,7 @@ func (h *Host) tellCaps() {
 	was, now := h.heard, h.caps
 	if h.version != hotty.Version {
 		later := func(f string) bool {
-			return f == hotty.FeatureMotion || f == hotty.FeatureCells || f == hotty.FeatureParts || f == hotty.FeatureZones || f == hotty.FeaturePadSwipe
+			return f == hotty.FeatureMotion || f == hotty.FeatureCells || f == hotty.FeatureParts || f == hotty.FeatureZones || f == hotty.FeaturePadSwipe || f == hotty.FeatureKeep
 		}
 		now.Features = slices.DeleteFunc(slices.Clone(now.Features), later)
 		was.Features = slices.DeleteFunc(slices.Clone(was.Features), later)

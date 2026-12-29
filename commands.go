@@ -194,8 +194,8 @@ type Placement struct {
 	// A host without FeatureBackdrop ignores it and draws the surface over
 	// the text, so a program sets it only where HasFeature says so.
 	//
-	// It is the last of the fields but Pace, as SDK.md's names list them
-	// (Appendix A), though b goes out after z.
+	// It is the last of the fields but Pace and KeepKeyboard, as SDK.md's
+	// names list them (Appendix A), though b goes out after z.
 	Backdrop bool
 	// Pace asks the host to pace the surface's frequent events by the
 	// program's answers (pace, SPEC §9.10): while a round of them is out,
@@ -205,6 +205,18 @@ type Placement struct {
 	// each round it reads: the SDK layer's Acks count for it, and Ready
 	// answers when nothing else goes to the surface. It goes out after v.
 	Pace Flag
+	// KeepKeyboard lets the surface keep the keyboard through a finger's
+	// or a pen's press elsewhere (keep=1, SPEC §5.2, §10.1): while one of
+	// its text fields has the focus, such a press on another surface, or
+	// on what takes no focus, leaves the focus and the caret in the field,
+	// and a phone's on-screen keyboard in place. A mouse's press takes the
+	// keyboard as without it. The press is heard as without it, and
+	// another text field takes the focus as without it; the program sends
+	// Blur where such a press should take the keyboard. Like Z and
+	// Backdrop it belongs to the placement: placing the surface again
+	// without it ends it. It goes out whatever the host, after pace: a
+	// host without FeatureKeep ignores it.
+	KeepKeyboard bool
 }
 
 func placementControl(p Placement, surface string) Control {
@@ -235,6 +247,9 @@ func placementControl(p Placement, surface string) Control {
 			ctl = With(ctl, f.key, "0")
 		}
 	}
+	if p.KeepKeyboard {
+		ctl = With(ctl, "keep", "1")
+	}
 	if p.KeepCursor {
 		ctl = With(ctl, "C", "1")
 	}
@@ -245,7 +260,8 @@ func placementControl(p Placement, surface string) Control {
 // does: Rows 0 for r=auto or none, and the window as the command gives it,
 // its defaults filled in: w reaches the surface's right edge, and h its
 // bottom, which with Rows 0 is the host's to find (H 0). Backdrop is b=1:
-// any other value of b, as none, is above the cells. A command out of
+// any other value of b, as none, is above the cells, and KeepKeyboard is
+// keep=1 in the same way. A command out of
 // range is an *Error with Code EINVAL, as a host answers it.
 func PlacementOf(m Message) (Placement, error) {
 	fail := func(detail string) (Placement, error) {
@@ -292,6 +308,7 @@ func PlacementOf(m Message) (Placement, error) {
 	p.Pace = flagOf(m.Control, "pace")
 	p.KeepCursor = Get(m.Control, "C") == "1"
 	p.Backdrop = Get(m.Control, "b") == "1"
+	p.KeepKeyboard = Get(m.Control, "keep") == "1"
 	return p, nil
 }
 

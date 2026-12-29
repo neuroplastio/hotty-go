@@ -364,9 +364,11 @@ func placement(v any) Placement {
 	}
 	keep, _ := m["keep_cursor"].(bool)
 	backdrop, _ := m["backdrop"].(bool)
+	keepKeyboard, _ := m["keep_keyboard"].(bool)
 	p := Placement{
 		Cols: num(m, "cols"), Rows: num(m, "rows"), Z: num(m, "z"),
 		Press: flag("press"), Fit: flag("fit"), Hover: flag("hover"), Pace: flag("pace"), KeepCursor: keep, Backdrop: backdrop,
+		KeepKeyboard: keepKeyboard,
 	}
 	if w, ok := m["window"].(map[string]any); ok {
 		p.Window = Window{X: num(w, "x"), Y: num(w, "y"), W: num(w, "w"), H: num(w, "h")}
